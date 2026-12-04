@@ -874,9 +874,9 @@ def test_schema_attachment_observed_on_must_be_an_attachment() -> None:
 
 
 def test_schema_version_is_current() -> None:
-    # 1.3.0 → 1.4.0(#27 사용률) → 1.5.0(사용률을 2층에서 떼어 냄) → 1.6.0(DX VIF BGP 수) → 1.7.0(접힌 반복의 시작 · ADR 0006 결정 12) → 1.8.0(LB 대상 선 행의 `targets` · ADR 0006 §O7) → 1.9.0(resource_type 에 `lambda_function` · P2-6) → 1.10.0(#114 수집 종류 4종을 `resource_type` 에 · 배치 B) → 1.11.0(배치 D 수집 종류 5개) → 1.12.0(지우는 중 `deleting` · QA C) → 1.13.0(사용률 창의 `no_points` · #128) → 1.14.0(#129 수집 종류 3개) → 1.15.0(LB 대상 다섯 갈래 · #137) → 1.16.0(WAF 수집 종류 2개 · ADR 0014) → 1.17.0(VPN 터널) → 1.18.0(사용률 → 사용량)은
+    # 1.3.0 → 1.4.0(#27 사용률) → 1.5.0(사용률을 2층에서 떼어 냄) → 1.6.0(DX VIF BGP 수) → 1.7.0(접힌 반복의 시작 · ADR 0006 결정 12) → 1.8.0(LB 대상 선 행의 `targets` · ADR 0006 §O7) → 1.9.0(resource_type 에 `lambda_function` · P2-6) → 1.10.0(#114 수집 종류 4종을 `resource_type` 에 · 배치 B) → 1.11.0(배치 D 수집 종류 5개) → 1.12.0(지우는 중 `deleting` · QA C) → 1.13.0(사용률 창의 `no_points` · #128) → 1.14.0(#129 수집 종류 3개) → 1.15.0(LB 대상 다섯 갈래 · #137) → 1.16.0(WAF 수집 종류 2개 · ADR 0014) → 1.17.0(VPN 터널) → 1.18.0(사용률 → 사용량) → 1.19.0(사용량 계산 예산 · ADR 0006 O14 — 계약만 · 엔진은 새 키를 PR-3 부터 싣는다)은
     # minor — 이 파일의 1.3.0 키는 그대로 유효하다.
-    assert SCHEMA["properties"]["schema_version"]["const"] == "1.18.0"
+    assert SCHEMA["properties"]["schema_version"]["const"] == "1.19.0"
     doc, _ = _observe_with(_rd())
-    assert doc["schema_version"] == "1.18.0"
+    assert doc["schema_version"] == "1.19.0"
     json.dumps(doc)

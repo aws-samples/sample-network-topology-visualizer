@@ -19,6 +19,36 @@
   // ---------------------------------------------------------------- 매핑 규칙
   // 캔버스 밖 표로 빼는 종류(그림에 위치가 없는 규칙 자원).
   const LIST_TYPES = { security_group: 'sg', network_acl: 'acl', route_table: 'rtb' }
+  // 수집하지 않은 계정 번호 가리개(위 `maskForeign` 호출 주석) — 문자열 값·키 전부(숫자 값은 건드리지 않는다) · 번호 = 글자에 붙지 않은 12자리(자원 ID 안의 숫자 줄은 아니다)
+  //   🔴 하이픈 뒤 12자리는 번호가 아니다 — UUID 마지막 마디(WAF Classic id · DX 게이트웨이 id 「…-888899990000」)가 숫자뿐일 수 있다(검사 129 실측 2026-12-02)
+  const ACCT_RE = /(?<![0-9A-Za-z_-])\d{12}(?![0-9A-Za-z_])/g
+  //   🔁 2026-12-02(독립 점검) — 굽는 전역 전부(`TOPO`·`TOPO_T2`·`OBS`·`NT_STRUCT`·`NT_SNAPOBS`)가 **한 번호표**로 가려야 한다:
+  //   `adapt-engine-snapshot.mjs` 가 입력 문서들을 `NT_ADAPT.maskDocs` 로 먼저 가린 뒤 어댑터에 넘긴다(그러면 아래 TOPO 가리개는 할 일이 없다 —
+  //   이력 비교가 페이지에서 `NT_STRUCT` 를 다시 어댑트해도 같은 글자). 여기 가리개는 가리지 않은 입력이 와도 TOPO 만은 새지 않게 하는 둘째 방어선이다
+  //   (root = 문서 하나 또는 문서 배열 — 배열이면 번호표가 하나다)
+  function maskForeign (root, keep) {
+    const seen = new Set()
+    const scan = (v) => { if (typeof v === 'string') { for (const m of v.matchAll(ACCT_RE)) if (!keep.has(m[0])) seen.add(m[0]) } else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { scan(k); scan(x) } }
+    scan(root)
+    if (!seen.size) return
+    const map = new Map(); const used = new Set()
+    for (const a of [...seen].sort()) { let k = 4; let t; do { t = a.slice(0, k) + '…' + a.slice(-4); k++ } while (used.has(t) && k < 8); used.add(t); map.set(a, t) }
+    const rep = (s) => s.replace(ACCT_RE, (m) => map.get(m) || m)
+    const walk = (v) => {
+      if (typeof v === 'string') return rep(v)
+      if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) v[i] = walk(v[i]); return v }
+      if (v && typeof v === 'object') { for (const k of Object.keys(v)) { const x = walk(v[k]); const nk = rep(k); if (nk !== k) { delete v[k]; v[nk] = x } else v[k] = x } return v }
+      return v
+    }
+    walk(root)
+  }
+  // 보안 그룹 규칙 수 = 콘솔 셈법(소스 하나 = 한 줄) — 엔진 줄(2.13.0 `ingress_rules`)의 수 · 줄이 없으면 엔진이 센 줄 수 · 둘 다 없는 옛 판 = 「?」
+  const ruleN = (rows, n) => (Array.isArray(rows) ? rows.length : Number.isInteger(n) ? n : '?')
+  // 🔴 보안 그룹 짝의 상대 계정 ID 는 HTML 에 넣지 않는다(§17.11 「HTML 에 넣지 않는 것」 · 결함 고침 2026-12-02) — 엔진 규칙 줄의 소스(대상) 칸
+  //   「<계정>/<sg-…>」(다른 계정 그룹 · `engine/src/nettopo/services/security_group.py` `_rule_rows`)에서 계정을 떼고 「*/<sg-…>」(= 다른 계정 표지)로 넘긴다.
+  //   화면은 「다른 계정의 sg-…」라 쓴다(`aws-canvas.js` `sgSrc`). 굽는 데이터(픽스처 JS)에도 계정 번호가 남지 않는다 — 검사 198
+  //   입력이 먼저 가려져 오면(위 `maskDocs`) 계정 칸이 「앞4…뒤4」 꼴이다 — 그 꼴도 뗀다
+  const sgPairMask = (row) => { const c = String(row).split('\t'); const m = /^(?:\d{12}|\d{4,7}…\d{4})\/(sg-.*)$/.exec(c[3] || ''); if (m) c[3] = '*/' + m[1]; return c.join('\t') }
   // 엔진 엣지 → 캔버스 `kind`. 값이 null 이면 **선을 그리지 않는다**(관계를 위치로 이미 보여준 것).
   // 🔴 키가 **없는** 것과 값이 `null` 인 것은 다른 사건이다. `null` = 「안 그리기로 정했다」(정상),
   //    키 없음 = 「이 종류를 아직 모른다」(이음매 1 의 엣지 쪽). 뒤엣것을 `undefined` 로 흘리면
@@ -179,7 +209,10 @@
     // ---------------------------------------------------------------- 노드 변환
     const out = []
     const list = []
-    const unknown = []               // 어댑터가 규칙을 모르는 타입 — 버리지 않고 잔차로 넘긴다(이음매 1)
+    const unknown = []               // 어댑터가 규칙을 모르는 타입(아래 `default` 분기만) — 버리지 않고 잔차로 넘긴다(이음매 1)
+    // 규칙은 있는데 옛 티어가 없는 종류(각 `case` 가 `fallback` 을 달아 넘긴다 · 새 도식이 아이콘·묶음·정보창 줄로 세운다) — 「모름」이 아니다.
+    // 🔴 `unknown` 에 섞지 마라: CLI 의 빨간 줄이 고객 빌드마다 541개를 「규칙이 없다」고 거짓 신고했다(실측 M 스냅샷 2026-12-02 · default 분기 0개)
+    const tierless = []
     const canvasId = new Map()       // 엔진 id → 캔버스 id
     // 미지 타입의 부모: 해소되는 만큼만 붙인다. 계정·리전은 캔버스에서 id 가 바뀌므로 환산하고,
     // 엔진이 가리키는 부모가 모델에 없으면 **그 값을 그대로 남긴다** — flow.js 의 잔차 행이
@@ -199,6 +232,14 @@
     const vpcOfIgw = new Map()
     for (const e of edgesOfType('attachment')) {
       if (typeOfId(e.source) === 'internet_gateway' && typeOfId(e.target) === 'vpc') vpcOfIgw.set(e.source, e.target)
+    }
+    // 🔴 부착을 `attachment` 엣지 대신 **`parent_id` = VPC** 로 말하는 스냅샷도 계약에 맞다(`fixtures/minimal.json`·`multi-account.json` —
+    //    IGW 는 한 VPC 에만 붙는다). 엣지만 보면 이 IGW 가 「미부착」으로 VPC 밖 리전 줄에 서고, 그 VPC 서브넷의 0.0.0.0/0 → IGW 라우트 선이
+    //    그 자리에 닿지 못해 정보창 관계로만 남았다(layer-2 판정 A 2026-11-30 · §17.24). 엣지가 있으면 엣지가 이긴다
+    for (const n of N) {
+      if (n.type !== 'internet_gateway' || vpcOfIgw.has(n.id)) continue
+      const p = n.parent_id ? byId.get(n.parent_id) : null
+      if (p && p.type === 'vpc') vpcOfIgw.set(n.id, p.id)
     }
     // 🔴 노드 출구는 **여기 하나뿐이고, 엔진 노드를 인자로 요구한다** — 그래서 지금 이 어댑터가
     // 내놓는 노드는 전부 엔진 근거가 있다(계정·리전 컨테이너도 엔진의 `account`·`region` 노드에서
@@ -372,7 +413,7 @@
         case 'load_balancer': {
           // 🔴 리스너·타깃 그룹은 별 API 다(`services/elb.py`). 못 읽으면 엔진이 **키를 만들지
           // 않는다** — 여기서 키를 세우면 카드가 「리스너 0」이라 말하고 그건 「없다」는 거짓이 된다.
-          // 읽었는데 0개면 `0` 을 넣는다(카드의 `HAS(0)` 는 참이다 — `flow.js:391`).
+          // 읽었는데 0개면 `0` 을 넣는다(카드의 `HAS(0)` 는 참이다 — `flow.js:418`).
           const lb = { ...attrs,
             type: a.load_balancer_type === 'application' ? 'ALB' : a.load_balancer_type === 'network' ? 'NLB' : a.load_balancer_type === 'gateway' ? 'GWLB' : a.load_balancer_type,
             scheme: a.scheme, '구성된 AZ': (a.availability_zones || []).join(', ') }
@@ -413,7 +454,7 @@
         }
         // ---- Route 53 호스팅 영역(2.8.0 · P2-4) — 글로벌(부모 = 계정) · 새 도식이 전역 줄에 세운다(CloudFront 와 같다 · 옛 화면은 티어가 없다)
         case 'route53_hosted_zone':
-          unknown.push(n.type)
+          tierless.push(n.type)
           // 못 이은 별칭(`unresolved_refs`)은 「별칭」 칸이 주의색 줄로 말한다 — 「미해결 대상」 줄은 같은 이름을 까닭 없이 한 번 더 적어 뺀다(CloudFront 와 같은 처분)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), ...(Array.isArray(a.vpc_ids) ? { zoneVpcs: [...a.vpc_ids] } : {}),
             ...(Array.isArray(a.unresolved_refs) ? { zoneUnres: [...a.unresolved_refs] } : {}),
@@ -448,7 +489,7 @@
         //    (EC2 = 부모 서브넷)·`spans`(EKS·ASG·NFW = 속성의 서브넷 id 를 같은 계정·리전 서브넷 노드로 찾은 것)로 칸을 정한다.
         case 'ec2_instance': {
           const p = byId.get(n.parent_id)
-          unknown.push(n.type)
+          tierless.push(n.type)
           // 그 인스턴스를 지금 가진 ASG(2.8.0 · 엔진 `lb_targets.memberships`) — 새 도식이 LB → 인스턴스 선을 LB → ASG 선으로 접는 재료(§17.27 「ASG」)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), attachedTo: p && p.type === 'subnet' ? p.id : undefined,
             az: a.availability_zone || undefined, ...sgOf(a), ...(a.auto_scaling_group_id ? { asg: String(a.auto_scaling_group_id) } : {}),
@@ -460,7 +501,7 @@
         case 'auto_scaling_group':
         case 'network_firewall': {
           const sp = spansOf(n)
-          // ASG 는 엔진 부모가 리전뿐이다(ASG API 에 VPC 가 없다 · `services/auto_scaling_group.py:100`). 서브넷이 VPC 를
+          // ASG 는 엔진 부모가 리전뿐이다(ASG API 에 VPC 가 없다 · `services/auto_scaling_group.py:141-142`). 서브넷이 VPC 를
           //   말하므로 그 VPC 를 부모로 삼는다 — 서브넷이 VPC 둘 이상에 걸치거나 안 찾아지면 엔진 부모 그대로(새 도식 = 잔차)
           const vs = [...new Set(sp.map((s) => s.parent_id))]
           const parent = n.type === 'auto_scaling_group' && vs.length === 1 ? vs[0] : fallbackParent(n)
@@ -474,7 +515,7 @@
               // 정책은 이름만 — ARN 은 계정ID 를 싣는다(CloudFront web ACL 과 같은 처분)
               : { '정책': a.firewall_policy_arn ? String(a.firewall_policy_arn).split('/').pop() : undefined,
                   '엔드포인트': cnt(a.firewall_endpoint_ids), '삭제 방지': a.delete_protection === true ? '켜짐' : a.delete_protection === false ? '꺼짐' : undefined }
-          unknown.push(n.type)
+          tierless.push(n.type)
           // EKS 보안 그룹 = 추가 SG + 클러스터 SG(엔진은 둘을 따로 싣는다) · 위 「보안 그룹」 개수 줄과 같은 합
           const sg = n.type === 'eks_cluster' && Array.isArray(a.security_group_ids)
             ? { sgIds: [...a.security_group_ids, ...(a.cluster_security_group_id ? [a.cluster_security_group_id] : [])] } : n.type === 'eks_cluster' ? {} : null
@@ -501,7 +542,7 @@
             : n.type === 'ec2_instance_connect_endpoint'
               ? { AZ: a.availability_zone || undefined, '클라이언트 IP 보존': yn(a.preserve_client_ip) }
               : { type: a.instance_type || undefined, '직접 인터넷 접근': onOff(a.direct_internet_access) }
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), attachedTo: p && p.type === 'subnet' ? p.id : undefined,
             az: a.availability_zone || undefined, ...sgOf(a),
             ...(n.type === 'rds_db_instance' && Array.isArray(a.subnet_group_subnet_ids) ? { groupSubnets: natSubnets(n, a.subnet_group_subnet_ids) } : {}),
@@ -514,7 +555,7 @@
           const p = byId.get(n.parent_id)
           const sp = Array.isArray(a.subnet_ids) ? spansOf(n) : null
           const gs = Array.isArray(a.subnet_group_subnet_ids) ? natSubnets(n, a.subnet_group_subnet_ids) : null
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), attachedTo: p && p.type === 'subnet' ? p.id : undefined,
             ...(sp ? { spans: sp.map((s) => s.id) } : {}), ...sgOf(a),
             ...(gs ? { groupSubnets: gs } : {}),
@@ -531,7 +572,7 @@
         //   `dbMembers` = 멤버 인스턴스 native id(정보창 「멤버 인스턴스」 칸이 그 RDS 카드를 누르게 한다) · 쓰기/읽기 역할은 엔진이 싣지 않는다
         case 'rds_db_cluster': {
           const p = byId.get(n.parent_id)
-          unknown.push(n.type)
+          tierless.push(n.type)
           const acu = a.serverless_v2_min_capacity != null || a.serverless_v2_max_capacity != null ? `${a.serverless_v2_min_capacity ?? '?'} – ${a.serverless_v2_max_capacity ?? '?'} ACU` : undefined
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), ...sgOf(a),
             ...(Array.isArray(a.subnet_group_subnet_ids) ? { groupSubnets: natSubnets(n, [...a.subnet_group_subnet_ids]) } : {}),
@@ -547,7 +588,7 @@
         //   → `noSubnets` = 리전 줄(§17.12 ①) · 상세를 못 읽었으면(키 없음) 걸침도 없다 → 잔차(「구성 일부를 읽지 못해」)
         case 'opensearch_domain': {
           const sp = spansOf(n)
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), spans: Array.isArray(a.subnet_ids) ? sp.map((s) => s.id) : undefined,
             ...(Array.isArray(a.subnet_ids) && !a.subnet_ids.length ? { noSubnets: true } : {}), ...sgOf(a),
             attrs: { ...attrs, '엔진 버전': a.engine_version || undefined, '인스턴스 유형': a.instance_type || undefined, '인스턴스 수': a.instance_count ?? undefined,
@@ -560,7 +601,7 @@
         //   VPC 둘 이상에 걸치면(서버리스 다중 VPC) 또는 하나도 안 찾아지면 엔진 부모 그대로 = 잔차)
         case 'msk_cluster': {
           const sp = spansOf(n); const vs = [...new Set(sp.map((s) => s.parent_id))]
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: vs.length === 1 ? vs[0] : fallbackParent(n), spans: Array.isArray(a.subnet_ids) ? sp.map((s) => s.id) : undefined, ...sgOf(a),
             attrs: { ...attrs, '종류': a.cluster_type === 'PROVISIONED' ? '프로비저닝' : a.cluster_type === 'SERVERLESS' ? '서버리스' : a.cluster_type || undefined,
               'Kafka 버전': a.kafka_version || undefined, '브로커 유형': a.broker_instance_type || undefined, '브로커 수': a.number_of_broker_nodes ?? undefined,
@@ -583,7 +624,7 @@
             : n.type === 'sagemaker_domain'
               ? { '네트워크 접근': a.app_network_access_type === 'VpcOnly' ? 'VPC 만' : a.app_network_access_type === 'PublicInternetOnly' ? '인터넷 직접' : a.app_network_access_type || undefined }
               : { '엔드포인트 설정': a.endpoint_config_name || undefined, '모델': Array.isArray(a.model_names) ? a.model_names.join(', ') || '없음' : undefined }
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: parent, spans: Array.isArray(a.subnet_ids) ? sp.map((s) => s.id) : undefined,
             ...(Array.isArray(a.subnet_ids) && !a.subnet_ids.length ? { noSubnets: true } : {}), ...sgOf(a),
             ...(n.type === 'ecs_service' && Array.isArray(a.target_group_arns)
@@ -610,7 +651,7 @@
           //   키가 없으면 `undefined`(옛 판 — 화면은 옛 id 목록으로 그린다) · 접두사 목록 참조를 못 읽었으면 `null`(「읽지 못함」)
           const cut = (v) => (Array.isArray(v) ? v.map((x) => String(x).split(' ').map((c) => (c === '-' ? '' : c))) : undefined)
           const plrDenied = (n.partial_reasons || []).some((r) => r && r.api === 'ec2:GetTransitGatewayPrefixListReferences')
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n),
             tgwRt: { state: a.state || null, assoc: read(a.association_attachment_ids), prop: read(a.propagation_attachment_ids), bh: read(a.blackhole_destinations),
               routes: Array.isArray(a.blackhole_destinations) ? routes : null,
@@ -627,7 +668,7 @@
           //   `[]` = 읽었고 VPC 밖 = 리전 자원 줄 · 키 없음 = LB 대상에서 지은 파생 노드(VPC 를 모른다 — 리전 자원 줄 · 2.7.0 그대로)
           const sp = Array.isArray(a.subnet_ids) ? spansOf(n) : []
           const vs = [...new Set(sp.map((s) => s.parent_id))]
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: vs.length === 1 ? vs[0] : fallbackParent(n), ...(Array.isArray(a.subnet_ids) ? { fnRead: true } : {}),
             ...(Array.isArray(a.subnet_ids) && a.subnet_ids.length ? { spans: sp.map((s) => s.id), ...sgOf(a) } : {}),
             attrs: { ...attrs, '함수 이름': a.function_name || undefined, '런타임': a.runtime || undefined,
@@ -637,7 +678,7 @@
         // ---- 배치 D(스키마 2.10.0 · §17.34~37) — 넷 다 티어가 없다(새 도식만 그린다 · 옛 화면 = 잔차)
         //   탄력적 IP = 카드가 아니다(주인 정보창 줄 · 주인이 없으면 왼쪽 아래 「!」 목록 · §17.34)
         case 'elastic_ip':
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), ...(eipOwner.has(n.id) ? { eipOwner: eipOwner.get(n.id) } : {}),
             ...(a.associated === false ? { eipIdle: true } : {}), ...(a.association_unresolved ? { eipWhy: String(a.association_unresolved) } : {}),
             attrs: { ...noUnres(attrs), '퍼블릭 IPv4 주소': a.public_ip || undefined, '네트워크 경계 그룹': a.network_border_group || undefined,
@@ -645,7 +686,7 @@
           break
         //   API Gateway = 리전 자원 줄(§17.35) · `apiUnres` = 못 이은 VPC 링크(까닭) · `apiRead` = 통합을 읽었다(키가 있다)
         case 'api_gateway':
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), ...(Array.isArray(a.vpc_link_ids) ? { apiRead: true, apiLinks: [...a.vpc_link_ids] } : {}),
             ...(Array.isArray(a.unresolved_vpc_links) ? { apiUnres: whyLines(a.unresolved_vpc_links) } : {}),
             attrs: { ...noUnres(attrs), '프로토콜': a.protocol === 'WEBSOCKET' ? 'WebSocket' : a.protocol || undefined,
@@ -653,7 +694,7 @@
           break
         //   RDS 프록시 = VPC(엔진 부모) + 걸친 서브넷 `spans`(ECS 와 같다 · §17.36) · `proxyUnres` = 못 이은 대상 · `proxyMembers` = 클러스터 대상의 멤버
         case 'rds_db_proxy': {
-          unknown.push(n.type)
+          tierless.push(n.type)
           const sp = spansOf(n)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), spans: Array.isArray(a.subnet_ids) ? sp.map((x) => x.id) : undefined, ...sgOf(a),
             ...(Array.isArray(a.unresolved_proxy_targets) ? { proxyUnres: whyLines(a.unresolved_proxy_targets) } : {}),
@@ -664,7 +705,7 @@
         }
         //   Global Accelerator = 전역 줄(CloudFront 옆 · §17.37) · `gaUnres` = 못 이은 엔드포인트(까닭 · 리전) · `gaEmpty` = 빈 엔드포인트 그룹 리전
         case 'global_accelerator':
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), ...(Array.isArray(a.endpoint_regions) ? { gaRead: true } : {}),
             ...(Array.isArray(a.unresolved_endpoints) ? { gaUnres: whyLines(a.unresolved_endpoints) } : {}),
             ...(Array.isArray(a.empty_endpoint_regions) ? { gaEmpty: [...a.empty_endpoint_regions] } : {}),
@@ -677,7 +718,7 @@
         // ---- #129(스키마 2.11.0 · §17.39~40) — 셋 다 티어가 없다(새 도식만 그린다 · 옛 화면 = 잔차)
         //   Cloud WAN 코어 네트워크 = 전역 줄(Global Accelerator 옆 · §17.39) · `cwanUnres` = 못 이은 VPC 연결(까닭 · 리전) · `cwanOther` = 선으로 그리지 않는 연결 종류
         case 'core_network':
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), ...('attachment_count' in a ? { cwanRead: true } : {}),
             ...(Array.isArray(a.unresolved_attachments) ? { cwanUnres: whyLines(a.unresolved_attachments) } : {}),
             ...(Array.isArray(a.other_attachments) ? { cwanOther: a.other_attachments.map((x) => { const [id, kind, loc] = String(x).split(' '); return { id, kind, loc: loc || null } }) } : {}),
@@ -686,7 +727,7 @@
           break
         //   Lattice 서비스 네트워크 = 리전 자원 줄(§17.40) · `lsnRead` = VPC 연관을 읽었다 · 서비스 연관 = 정보창 · 못 이은 것 = 까닭 줄
         case 'lattice_service_network':
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), ...('vpc_association_count' in a ? { lsnRead: true } : {}),
             ...('service_association_count' in a ? { lsnSvcRead: true, lsnSvcs: [...(lsnSvcs.get(n.id) || [])].sort() } : {}),
             ...(Array.isArray(a.unresolved_vpc_associations) ? { lsnUnres: whyLines(a.unresolved_vpc_associations) } : {}),
@@ -695,7 +736,7 @@
           break
         //   Lattice 서비스 = 리전 자원 줄(서비스 네트워크 다음 · §17.40) · `lsvcRead` = 대상 그룹을 읽었다 · `lsvcUnres` = 못 이은 대상(IP · 이 수집본에 없음)
         case 'lattice_service':
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), lsvcNets: [...(lsvcNets.get(n.id) || [])].sort(),
             ...(Array.isArray(a.target_groups) ? { lsvcRead: true, lsvcTgs: a.target_groups.map((x) => { const [name, kind, proto, port] = String(x).split(' '); return { name, kind, proto, port } }) } : {}),
             ...(Array.isArray(a.empty_target_groups) ? { lsvcEmpty: [...a.empty_target_groups] } : {}),
@@ -705,7 +746,7 @@
         // ---- WAF 웹 ACL(2.12.0 · ADR 0014 · §17.41) — CloudFront 범위 = 전역 줄(부모 = 계정 · 리전 없음) · 리전 범위 = 리전 자원 줄 ·
         //   보호 대상 = `waf_protection` 선(아래 EDGE_KIND) · `wafUnres` = 이 수집본에 없는 보호 대상(「<id> <까닭>」) · `wafRead` = 구성을 읽었다(규칙 수가 있다)
         case 'waf_web_acl':
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), wafScope: a.scope === 'cloudfront' ? 'cloudfront' : 'regional',
             ...('rule_count' in a ? { wafRead: true } : {}),
             ...(Array.isArray(a.unresolved_protected) ? { wafUnres: whyLines(a.unresolved_protected) } : {}),
@@ -717,27 +758,27 @@
               'Firewall Manager 관리': yn(a.firewall_manager), '용량(WCU)': a.capacity ?? undefined } })
           break
         case 'external_ip':
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), ...(Array.isArray(a.route_exits) ? { exits: [...a.route_exits] } : {}),
             attrs: { ...attrs, IP: a.ip || undefined } })
           break
         // ---- S3 버킷(2.8.0 · P2-3 · §17.31) — 엔진이 CloudFront S3 원본 도메인에서 짓는 파생 노드 · 글로벌(부모 = 배포의 계정) · 새 도식이 전역 줄에 세운다
         //   🔴 S3 를 수집하지 않는다 — 주인 계정·정책은 모른다(그 줄을 만들지 않는다) · 「출처」 줄이 그렇게 말한다
         case 's3_bucket':
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), attrs: { ...attrs, '버킷': a.bucket_name || undefined,
             '버킷 엔드포인트': a.website === true ? '정적 웹사이트' : a.website === false ? 'REST' : undefined,
             '리전': Array.isArray(a.regions) && a.regions.length ? a.regions.join(', ') : undefined,
             '출처': 'CloudFront 오리진 도메인에서 확인한 이름 — S3 는 수집하지 않습니다(소유 계정·정책은 알 수 없음)' } })
           break
         case 'direct_connect_connection':
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), attrs: { ...attrs, '포트 속도': a.bandwidth || undefined, VLAN: a.vlan ?? undefined,
             '파트너 · 제공자': [a.partner_name, a.provider_name].filter(Boolean).join(' · ') || undefined,
             '논리 이중화': a.has_logical_redundancy === 'yes' ? '예' : a.has_logical_redundancy === 'no' ? '아니요' : a.has_logical_redundancy || undefined, '위치': a.location || undefined, LAG: a.lag_id || undefined } })
           break
         case 'direct_connect_gateway':
-          unknown.push(n.type)
+          tierless.push(n.type)
           // VGW 연결 = 속성의 id 그대로(엔진에 VGW 노드는 없다). 못 읽었으면 키가 없다(`direct_connect_gateway.py`)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), ...(Array.isArray(a.associated_virtual_private_gateway_ids) ? { vgwIds: [...a.associated_virtual_private_gateway_ids] } : {}),
             attrs: { ...attrs, 'Amazon 측 ASN': a.amazon_side_asn ?? undefined } })
@@ -746,18 +787,18 @@
         //   🔴 사전 공유 키·장비 설정은 엔진이 싣지 않는다(`services/vpn_connection.py`) — 여기도 그런 키를 만들지 않는다.
         //   VGW 가 붙은 VPC = 엔진 `attachment` VGW → VPC(아래 엣지 변환이 IGW 처럼 건너뛴다) → 새 도식이 그 VPC 위 변에 포트를 세우는 재료
         case 'vpn_gateway':
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n),
             vpcIds: snap.edges.filter((e) => e.type === 'attachment' && e.source === n.id && typeOfId(e.target) === 'vpc').map((e) => e.target).sort(),
             attrs: { ...attrs, '종류': a.type || undefined, 'Amazon 측 ASN': a.amazon_side_asn ?? undefined } })
           break
         case 'customer_gateway':
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n), attrs: { ...attrs, '종류': a.type || undefined, 'IP 주소': a.ip_address || undefined,
             'BGP ASN': a.bgp_asn ?? undefined, '디바이스 이름': a.device_name || undefined, '인증서 사용': yn(a.uses_certificate) } })
           break
         case 'vpn_connection':
-          unknown.push(n.type)
+          tierless.push(n.type)
           put(n, { ...base, fallback: true, parent_id: fallbackParent(n),
             vpn: { cgw: a.customer_gateway_id || null, vgw: a.vpn_gateway_id || null, tgw: a.transit_gateway_id || null,
               routes: Array.isArray(a.static_route_destinations) ? [...a.static_route_destinations] : null },
@@ -773,7 +814,9 @@
               ? `라우트 ${a.route_count ?? '?'} · 연관 ${a.association_count ?? '?'}${a.main ? ' · main' : ''}`
               : n.type === 'network_acl'
                 ? `규칙 ${a.entry_count ?? '?'} · 연관 ${a.association_count ?? '?'}${a.is_default ? ' · 기본' : ''}`
-                : `인바운드 ${a.ingress_rule_count ?? '?'} · 아웃바운드 ${a.egress_rule_count ?? '?'}` +
+                // 🔁 2026-12-02(결함 고침 · §17.11 「VPC 보안 그룹 줄」) — 수 = 콘솔 셈법(규칙 줄 수 = 정보창 「인바운드 규칙 (N)」 탭과 같은 수).
+                //   🔴 옛 `ingress_rule_count` 는 규칙 묶음(IpPermission) 수라 한 화면에 「인바운드 2」와 「인바운드 규칙 (3)」이 같이 보였다(layer-2 2026-12-01)
+                : `인바운드 ${ruleN(a.ingress_rules, a.ingress_rule_entry_count)} · 아웃바운드 ${ruleN(a.egress_rules, a.egress_rule_entry_count)}` +
                   (a.self_referencing ? ' · 자기참조' : '')
             // 라우팅 테이블 = 콘솔 상세 화면의 재료(2.13.0 · §17.11 「라우팅 테이블」 · 검사 166) — 탭 넷(라우팅 · 서브넷 연결 · 엣지 연결 · 라우팅 전파).
             //   `routes` 키가 없는 옛 판 = 대상별 엣지에서 되짚는다(local 없음 · 상태는 블랙홀만 · `old: true` — 정보창이 「옛 수집본」이라 말한다)
@@ -794,14 +837,16 @@
             // 콘솔 「인바운드 규칙 / 아웃바운드 규칙」 표의 재료(2.13.0 · 사용자 결정 2026-10-24) — 엔진 줄(탭 구분) 그대로 · 못 읽었으면 키가 없다(「0」이 아니다).
             //   셈 = 콘솔 셈법(SG = 소스 하나가 한 줄 · NACL = 기본 `*` 거부 포함) — 엔진이 센 줄 수가 곧 콘솔 「(N)」이다
             const rules = n.type === 'security_group' && (Array.isArray(a.ingress_rules) || Array.isArray(a.egress_rules))
-              ? { rin: Array.isArray(a.ingress_rules) ? [...a.ingress_rules] : null, rout: Array.isArray(a.egress_rules) ? [...a.egress_rules] : null, desc: a.description || undefined }
+              ? { rin: Array.isArray(a.ingress_rules) ? a.ingress_rules.map(sgPairMask) : null, rout: Array.isArray(a.egress_rules) ? a.egress_rules.map(sgPairMask) : null, desc: a.description || undefined }
               : n.type === 'network_acl' && (Array.isArray(a.ingress_entries) || Array.isArray(a.egress_entries))
                 ? { rin: Array.isArray(a.ingress_entries) ? [...a.ingress_entries] : null, rout: Array.isArray(a.egress_entries) ? [...a.egress_entries] : null, dflt: a.is_default === true }
                 : {}
             list.push({ id: n.native_id, type: n.type, name: n.type === 'security_group' ? (a.group_name || nameOf(n)) : nameOf(n),
               vpc: vpc ? nameOf(vpc) : '(VPC 밖)', vpcId: n.parent_id, region: n.region, detail, ...rules,
               ...(n.type === 'network_acl' ? { subs: snap.edges.filter((e) => e.type === 'association' && e.source === n.id).map((e) => e.target).sort() } : {}),
-              ...(rt ? { rt, eid: n.id } : {}) })
+              ...(rt ? { rt, eid: n.id } : {}),
+              // 이 자원을 「일부 못 읽음」으로 받았다(엔진 `partial_reasons` 첫 사유) — 규칙 키가 없을 때 「수집 안 함」이 아니라 「읽지 못함」 + 이유(§17.11 · 불변식 ④)
+              ...(n.partial ? { ur: { code: ((n.partial_reasons || [])[0] || {}).code || null, api: ((n.partial_reasons || [])[0] || {}).api || null } } : {}) })
           } else {
             // ---- 이음매 1: 「스키마가 먼저 늘고 어댑터가 아직 모르는 타입」은 **정상 경로**다 ----
             // (`docs/contract-seams.md` 「이음매 1」) 개발자 B 가 `node_type` 에 타입을 더하고 수집기를
@@ -863,6 +908,8 @@
     }
     const canvasNodeIds = new Set(out.map((n) => n.id))
     const skipped = { association: 0, route: 0, security_group_reference: 0, attachment: 0, dangling: 0 }
+    // VPC 로 가는 attachment 중 **이미 그려진** 것의 출발 종류 — TGW 어태치먼트(VPC 위 변 포트 + 선) · IGW(VPC 틀 안 칸) · VGW(포트 + 어태치먼트 선 · §17.1)
+    const ATT_DRAWN = new Set(['transit_gateway_attachment', 'internet_gateway', 'vpn_gateway'])
     const unknownKinds = []
 
     for (const e of snap.edges) {
@@ -873,13 +920,16 @@
       if (kind === null) { skipped[e.type] = (skipped[e.type] || 0) + 1; continue }
       // IGW→VPC · TGW어태치먼트→VPC 는 부모·부착 관계로 이미 그려졌다 — 선을 또 그리지 않는다.
       //   VGW→VPC 도 같다 — 노드의 `vpcIds` 가 싣고 새 도식이 포트 + 어태치먼트 선으로 그린다(§17.1)
-      if (e.type === 'attachment' && typeOfId(e.target) === 'vpc') { skipped.attachment++; continue }
+      //   🔴 출발이 **그렇게 그려지는 세 종류**일 때만 버린다(사용자 승인 2026-12-02). 예전에는 출발을 보지 않고 VPC 로 가는 attachment 를
+      //   전부 버려, 엔진이 내지 않는 모양(예: TGW → VPC 직행 — `fixtures/stray-attachment.json`)이 오면 그 관계가 그림·표·「!」 어디에도
+      //   없이 사라졌다(불변식 ④). 나머지는 캔버스로 넘긴다 — 선으로 그리거나 「그림에 없는 연결」로 말한다(검사 221).
+      if (e.type === 'attachment' && typeOfId(e.target) === 'vpc' && ATT_DRAWN.has(typeOfId(e.source))) { skipped.attachment++; continue }
       const src = canvasId.get(e.source) || e.source
       const tgt = canvasId.get(e.target) || e.target
       // 🔴 **관측을 이 선에 붙일 끈(`obs_edges`)을 라우트 재투영뿐 아니라 여기서도 실어 보낸다**
       //    (결함 수정 2026-09-25). 그 전까지 끈은 아래 라우트 루프(`:298`)만 달았고, 엔진이 지표 근거를
       //    붙이는 종류는 `attachment`·`endpoint_connection`·`load_balancer_placement` 3종인데
-      //    (`engine/src/nettopo/metrics.py:181-217`) 그 3종은 전부 이 루프를 지나므로 **지표를 가진
+      //    (`engine/src/nettopo/metrics.py:461-520`) 그 3종은 전부 이 루프를 지나므로 **지표를 가진
       //    관계에는 끈이 없고, 끈이 있는 선(라우트)에는 지표가 없었다** → 「측정으로 초록이 된 선」이
       //    구조적으로 0개였다(실계정 실측 2026-09-24: 흐름선 57개 전부 회색).
       // 🔴 **종류로 걸러 달지 않는다.** 어느 종류가 관측되는지는 엔진의 `EDGE_PROBES` 가 정하고, 그
@@ -1039,6 +1089,12 @@
       coverage: Array.isArray(s.coverage) ? s.coverage : []
     })
     const topo = mk(snap, out, E)
+    // 🔴 수집하지 않은 계정의 번호는 굽는 데이터에 넣기 전에 가린다(§17.11 「HTML 에 넣지 않는 것」 · ✅ 사용자 승인 2026-12-02 · 검사 198).
+    //   VPC 엔드포인트 서비스 소유자(`epOwner`) · 피어링 요청자/수락자 계정(`peerSides`·`con.req/acc.acct`) · TGW 어태치먼트 리소스 소유자(`con.owner`) ·
+    //   RAM 공유 VPC 소유 계정(`소유 계정`) · DX 게이트웨이 연결 계정 · 범위 밖 자원 id 에 든 번호 — 화면은 원래 `acctMask`(앞4…뒤4)로만 보였으니 글자는 같다.
+    //   수집한 계정(계정 노드 + `scope.account_ids`)은 그대로 둔다 — 범위 고르기·해치(계정, 리전)·이름 찾기가 그 번호로 잇는다.
+    //   한 번호 = 한 글자(결정론 · 정렬 순 배정)라 범위 밖 자원끼리 잇는 것(같은 상대 계정의 VPC 등)은 깨지지 않는다 · 앞4…뒤4 가 겹치면 앞자리를 늘린다
+    maskForeign(topo, new Set([...N.filter((n) => n.type === 'account').map((n) => String(n.account_id)), ...((snap.scope || {}).account_ids || []).map(String)]))
 
     // ---------------------------------------------------------------- 관측 문서(ADR 0006)
     // 🔴 **문서를 그대로 굽는다 — 고치지 않는다.** `window.OBS` 는 계약(`schema/observation.schema.json`)
@@ -1098,7 +1154,7 @@
     for (const n of out) tiers[n.tier || '(컨테이너)'] = (tiers[n.tier || '(컨테이너)'] || 0) + 1
     return { topo, obs, obsStat, bad,
       stats: { nodes: out.length, edges: E.length, flows, list: list.length, partial: partial.length,
-        skipped, tiers, unknown, unknownKinds } }
+        skipped, tiers, unknown, tierless, unknownKinds } }
   }
 
   adapt.canvasIdOf = canvasIdOf
@@ -1127,5 +1183,8 @@
     const keys = Object.keys(tunnels).sort()
     return { ok: true, at: run.observed_at || null, tunnels: Object.fromEntries(keys.map((k) => [k, tunnels[k]])) }
   }
+  // 굽는 문서들을 한 번호표로 가린 사본(순서 그대로 · null 은 null) — `adapt-engine-snapshot.mjs` 가 쓴다 · 수집한 계정 = 그 스냅샷들의 계정 노드 + 수집 범위
+  adapt.collected = (...snaps) => new Set(snaps.filter(Boolean).flatMap((s) => [...(s.nodes || []).filter((n) => n.type === 'account').map((n) => String(n.account_id)), ...((s.scope || {}).account_ids || []).map((x) => String(x))]))
+  adapt.maskDocs = (docs, keep) => { const c = docs.map((d) => (d == null ? d : JSON.parse(JSON.stringify(d)))); maskForeign(c, keep); return c }
   globalThis.NT_ADAPT = adapt
 })()

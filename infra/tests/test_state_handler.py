@@ -298,6 +298,50 @@ def test_expiry_ceiling_comes_from_control_last_modified(monkeypatch, tmp_path):
     assert fresh.live is True
 
 
+@pytest.mark.parametrize(
+    "base",
+    [
+        {
+            "live": True,
+            "layer2": True,
+            "utilization": False,
+            "expiresAt": "2026-09-24T07:20:00Z",
+        },
+        {
+            "live": True,
+            "layer2": False,
+            "utilization": True,
+            "expiresAt": "2026-09-24T07:20:00Z",
+        },
+        {"live": True, "layer2": True, "expiresAt": "2026-09-24T07:20:00Z"},
+        {"live": True, "expiresAt": "2026-09-24T07:00:00Z"},
+        {"live": False},
+    ],
+)
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"by": "aaaaaaaaaaaa"},
+        {"monitor": True, "until": "2026-09-24T09:00:00Z", "by": "bbbbbbbbbbbb"},
+        {"monitor": False, "until": "not-a-time", "by": None},
+    ],
+)
+def test_screen_only_keys_do_not_change_the_decision(base, extra):
+    """Fields only the page reads, `monitor` and `until` (ADR 0005 D4 addendum 4)
+    and the window tag `by` (addendum 6), do not change the server's decision.
+
+    The page puts these three in the control key, but the state function reads
+    only four: `live`, `expiresAt`, `layer2` and `utilization`. If any of the three
+    took part in the decision, "another window took over with the same settings
+    (only the writing window differs)" would flip on/off or change the layers.
+    """
+    now = datetime(2026, 9, 24, 7, 5, tzinfo=timezone.utc)
+    modified = datetime(2026, 9, 24, 7, 4, tzinfo=timezone.utc)
+    assert h.decide({**base, **extra}, control_modified=modified, now=now) == h.decide(
+        base, control_modified=modified, now=now
+    )
+
+
 def test_expired_control_stops_the_cycle(monkeypatch, tmp_path):
     s3 = _ready_bucket()
     s3.objects[h.CONTROL_KEY] = _control(expiresAt="2026-09-24T07:00:00Z")
@@ -706,6 +750,31 @@ def test_a_lease_renewal_wake_does_not_observe_again(monkeypatch, tmp_path):
 
     scheduled = h.handler({"time": EVENT_TIME})
     assert len(calls) == 1 and scheduled["trigger"] == "schedule"
+
+
+def test_a_takeover_wake_with_the_same_layers_does_not_observe_again(
+    monkeypatch, tmp_path
+):
+    """A write by another window taking over with the same settings (only the
+    writing window's `by`, `monitor` and `until` differ, ADR 0005 D4 addendum 6) is
+    the same as a lease-extension write: wake skipping looks only at the layers.
+    Observing again would add one more round of metric charges every time the
+    window changes.
+
+    Live counterpart: the same write with different layers does run
+    (`test_a_wake_with_a_new_layer_runs_even_if_the_last_document_is_fresh`).
+    """
+    s3 = _ready_bucket()
+    s3.objects[h.CONTROL_KEY] = _control(
+        monitor=True, until="2026-09-24T09:00:00Z", by="aaaaaaaaaaaa"
+    )
+    s3.objects[h.STATE_LATEST_KEY] = _previous("2026-09-24T07:01:30Z")
+    calls = _install(monkeypatch, tmp_path, s3)
+
+    result = h.handler(_wake())
+
+    assert calls == [] and s3.puts == []
+    assert result["trigger"] == "wake" and "층이 같다" in result["skipped"]
 
 
 @pytest.mark.parametrize(

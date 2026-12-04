@@ -1,7 +1,11 @@
 """Collect NAT gateways and find parents in subnet, VPC, then region
-order.
+order (contract seam 2).
 
-Add parent candidates only when the response contains their IDs.
+This type has the longest parent candidate chain: (subnet, VPC, region).
+Some responses have no `SubnetId` (for example a NAT gateway being
+deleted), so add parent candidates only when the response contains their
+IDs. A missing ID in the chain would stop pass 3 at that point, and the
+node could not even fall back to the region (ADR 0002 section 1).
 """
 
 from __future__ import annotations
@@ -34,6 +38,8 @@ def _address_rows(addresses: list[dict[str, Any]]) -> list[str]:
 
 def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft | None:
     if gone("nat_gateway", item.get("State")):
+        # AWS says this resource no longer exists, so do not make a node
+        # (see `base.GONE_STATES`).
         return None
     tags = tags_of(item)
     owner, extra = ctx.attribute(item)
@@ -61,6 +67,10 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft | None:
             "public_ips": _sorted(
                 a.get("PublicIp") for a in item.get("NatGatewayAddresses") or []
             ),
+            # Address rows for the console style details panel (user decision
+            # 2026-10-24). One row per address: public IP, private IP, network
+            # interface ID, allocation ID, primary flag (true/false), joined by
+            # tabs. Primary address first, then by private IP.
             "addresses": _address_rows(item.get("NatGatewayAddresses") or []),
             **extra,
         },

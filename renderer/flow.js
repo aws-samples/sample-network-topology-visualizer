@@ -80,10 +80,17 @@
     credentials_unavailable: NT_T('해당 계정에 접근하지 못했습니다. 해당 계정에 읽기 전용 역할(설치 안내 4단계)이 있는지 확인하세요.'),
     skipped: NT_T('수집하지 않도록 설정된 영역입니다.')
   }
-  const popReason = (c) => POP_REASON[STATUS_REASON[c] || c] || POP_REASON_ELSE
+  // 🆕 1.19.0(§17.25-1 · ADR 0006 O14) — 이유는 (코드, API) 로 고른다. 상태 함수의 시간 안전망이 끊은 칸 = `timeout` + API `nettopo:deadline` —
+  //   AWS 응답 시간 초과(`timeout` · AWS API)와 **다른 문장**이다(같은 문장이면 고객은 AWS 를 의심한다) · 사용량·1층·2층 칸이 같은 문장을 쓴다.
+  //   `nettopo:utilization` = 사용량 단계가 이 도구의 결함으로 끝나지 못했다(「!」 「사용량」 절의 같은 문장 — AWS 오류로 읽히지 않게)
+  const POP_DEADLINE = NT_T('이번 주기에 시간이 모자라 확인하지 못했습니다. 다음 주기에 다시 읽습니다.')
+  const POP_UTIL_FAIL = NT_T('사용량을 계산하지 못했습니다 — 이 도구의 처리 문제이며 AWS 구성의 문제가 아닙니다')
+  const DEADLINE_API = 'nettopo:deadline'
+  const isDeadline = (c, api) => c === 'timeout' && api === DEADLINE_API
+  const popReason = (c, api) => (isDeadline(c, api) ? POP_DEADLINE : api === 'nettopo:utilization' ? POP_UTIL_FAIL : POP_REASON[STATUS_REASON[c] || c] || POP_REASON_ELSE)
   const POP_REASON_ELSE = NT_T('읽지 못했습니다.')
 
-  const reasonWord = (c) => (c === 'skipped' ? NT_T('건너뛰었습니다') : REASON_WORD[STATUS_REASON[c] || c] || NT_T('읽지 못했습니다'))
+  const reasonWord = (c, api) => (isDeadline(c, api) ? NT_T('이번 주기에 시간이 모자라 확인하지 못했습니다') : c === 'skipped' ? NT_T('건너뛰었습니다') : REASON_WORD[STATUS_REASON[c] || c] || NT_T('읽지 못했습니다'))
   // §13-58: 타입별 콘솔 경로. 리전이 빠지면 엉뚱한 리전을 연다(전역 규칙: 리전 항상 명시).
   // 경로가 타입마다 달라야 딥링크가 의미를 갖는다(검사 58이 경로 중복 0을 잰다).
   const CONSOLE_PATH = {
@@ -248,35 +255,50 @@
   const liveUrlDead = (now) => !!LIVE_SLOT && LIVE_SLOT.urlUntil - now < LIVE_MIN_URL_MS
   // «최신 화면 열기» 를 낼 수 있나 — 이동 주소가 있고 아직 살아 있다(죽은 서명으로 넘어가면 403 화면만 남는다).
   const canGoLatest = () => !!(LIVE_SLOT && LIVE_SLOT.indexUrl) && !liveUrlDead(Date.now())
-  // 밀리초 → `…Z` 초 단위 ISO(핸들러가 `fromisoformat` 으로 읽는다) · 화면용 `HH:MMZ`(아래 `hhmm` 과 같은 모양).
+  // 밀리초 → `…Z` 초 단위 ISO(핸들러가 `fromisoformat` 으로 읽는다) — 계약·제어 문서·덤프용이다(화면 글자가 아니다).
   const msIso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
-  // 🔴 **화면 글자의 시각은 전부 KST**(UTC+9 고정 · 서머타임 없음 · 사용자 결정 2026-09-27). 계약·키·정렬·
-  //    되짚기·제어 문서는 UTC ISO 그대로다 — 바꾸는 것은 사람이 읽는 글자뿐이다. 브라우저 시간대를 쓰지
-  //    않는다: 같은 파일이 여는 기계마다 다른 시각을 말하면 사람도 하네스도 대조할 수 없다(검사 112).
-  const KST_MS = 9 * 3600 * 1000
-  const kstIso = (ms) => new Date(ms + KST_MS).toISOString()   // KST 벽시계를 `…Z` 모양으로 — 글자만 쓴다
-  const msHm = (ms) => kstIso(ms).slice(11, 16) + ' KST'
-  const msHms = (ms) => kstIso(ms).slice(11, 19) + ' KST'
+  // 🔁 **화면 글자의 시각 = 보는 사람의 시간대 + 시간대 표지**(사용자 결정 2026-11-30 안 A — 2026-09-27 「전부 KST」를 뒤집었다 ·
+  //    canvas-principles §17.43 · 검사 112): 서울 `09:21 KST` · 시애틀 `16:21 PST` · 콜카타 `05:51 UTC+5:30`. 계약·키·정렬·
+  //    되짚기·제어 문서는 UTC ISO 그대로다 — 바꾸는 것은 사람이 읽는 글자뿐이다. 벽시계·표지 규칙은 한 곳(`i18n.js` `NT_TIME`)이
+  //    짓는다(aws-canvas.js 도 같은 것을 부른다 — 두 벌이면 갈라진다). 같은 시각 + 같은 시간대 = 같은 글자(하네스는 시간대를 고정해 잰다).
+  const msHm = (ms) => NT_TIME.hm(ms)
+  const msHms = (ms) => NT_TIME.hms(ms)
   // 경과 `m:ss`(진행 표시) · 남은 시간 「약 N분」/「약 H시간 M분」(따라 보는 창) — 음수는 0 으로
   const mss = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` }
   const aboutMin = (ms) => {
     const m = Math.max(1, Math.round(ms / 60e3))
     return m < 60 ? NT_T('약 {0}분', [m]) : NT_T('약 {0}시간{1}', [Math.floor(m / 60), m % 60 ? NT_T(' {0}분', [m % 60]) : ''])
   }
-  // ISO → `YYYY-MM-DD HH:MM:SS KST`. 못 읽는 값은 **원문 그대로** 둔다 — 지우면 무엇을 못 읽었는지 사라진다.
+  // ISO → `YYYY-MM-DD HH:MM:SS <표지>`(보는 사람의 시간대). 못 읽는 값은 **원문 그대로** 둔다 — 지우면 무엇을 못 읽었는지 사라진다.
+  //    🔵 이름 `kstAt` 은 옛 그대로 둔다 — 실시간 제어를 고치는 병행 브랜치가 이 이름으로 부른다. 지금 바꾸면 병합 뒤 그쪽 새 줄이
+  //       ReferenceError 로 죽는다 → 이름 바꾸기는 병합 뒤 따로 한다(뜻 = 보는 사람의 시간대 전체 시각).
   const kstAt = (iso) => {
     const t = Date.parse(iso)
-    return Number.isFinite(t) ? kstIso(t).slice(0, 19).replace('T', ' ') + ' KST' : String(iso)
+    return Number.isFinite(t) ? NT_TIME.full(t) : String(iso)
   }
-  // 🔴 이 객체의 필드를 바꾸는 곳은 아래 `liveOn`·`livePoll`·`liveRenew`·`liveOff` 넷뿐이다(토글 블록 뒤).
+  // 🔴 이 객체의 필드를 바꾸는 곳은 아래 실시간 채널 블록(`liveOn`·`livePoll`·`liveRenew`·`liveOff` · 따라 보기 · 🆕 `livePeek` · `liveTake`)뿐이다(토글 블록 뒤).
   //    `until` = 이 창이 스스로 끄는 시각(상한) · `lease` = 서버에 마지막으로 쓴 만료 · `mode` = 'lease'(5분마다
   //    조건부 연장) | 'fixed'(옛 저장소 — 상한을 한 번에 썼다) · `ctlEtag` = 내가 마지막으로 쓴 제어 문서의 ETag.
   //    여기 선언하는 이유: 배너(`bannerRows`)가 첫 렌더에서 읽는다 — 뒤에 두면 TDZ 로 모듈이 죽는다.
+  // 🆕 창 표지(ADR 0005 D4 보강 6 (라) · 사용자 결정 2026-11-30) — 이 창이 쓰는 제어 문서마다 싣는 **무작위 48비트**(16진 12자).
+  //    사람·기기·계정 정보가 아니고 화면·산출물에 나오지 않는다(열 때 브라우저가 만든다 — 화면 파일 바이트와 무관 · 불변식 ②).
+  //    지문(`ctlKey`)에 들어가 같은 초에 쓴 같은 본문이라도 남의 쓰기를 내 쓰기로 보지 않게 하고(검사 169 ⑥), 버킷의 버전 기록에
+  //    어느 창이 썼는지 남긴다. `crypto` 가 없는 옛 브라우저만 시각에서 만든다(같은 밀리초에 연 두 창만 겹친다).
+  const liveNewBy = () => {
+    try {
+      const a = new Uint8Array(6); crypto.getRandomValues(a)
+      return Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('')
+    } catch (e) {
+      return (Date.now().toString(16) + Math.round(performance.now() * 1000).toString(16)).slice(-12).padStart(12, '0')
+    }
+  }
+  // 「방금 다른 창이 바꿔 적용되지 않았습니다」를 켜진 창이 말하는 시간(보강 6 (다)) — 배너가 첫 렌더에서 읽으므로 여기 둔다
+  const LIVE_LOST_MS = 5 * 60 * 1000
   const LIVE = { on: false, busy: false, layer2: false, util: false, setWhy: '', since: 0, until: 0, untilBy: null, etag: null,
     doc: null, docAt: 0, phase: null, why: '', note: '', notePill: '', noteWarn: false, reads: 0, writes: 0,
     lastCheck: 0, seq: 0, pollT: null, offT: null, asked: 0, pairWait: false,
     mode: null, lease: 0, ctlEtag: null, renewWhy: '', renewT: null,
-    // 🆕 따라 보기(ADR 0005 D4 보강 4): `mode` 에 'follow'(다른 창이 켠 판을 읽기만 한다 — 쓰지도 연장하지도 않는다)가 더해졌다.
+    // 🆕 따라 보기(ADR 0005 D4 보강 4): `mode` 에 'follow'(다른 창이 켠 판을 읽기만 한다 — 켠 창이 연장하는 동안은 쓰지 않는다 · 🆕 보강 7 넘겨받으면 'lease')가 더해졌다.
     //    `ctlAt` = 제어 키를 마지막으로 읽은(또는 쓴) 시각 · `ctlSeen` = 마지막으로 본 제어 문서의 ETag(조건부 읽기) ·
     //    `ctlWhy` = 제어 키를 못 읽은 이유(화면은 그대로 · 경고 꼬리 1개) · `mine` = 이 창이 **보낸** 제어 문서들의 지문
     //    (응답이 끊겨 확인 못 한 것 포함 — 412 뒤 읽은 판이 이 중 하나면 내 쓰기다 · 보강 1) · `wseq`·`wIn` = 쓰기 순번·진행 중 수
@@ -286,7 +308,12 @@
     //    `cap` = 지금 켜진 판이 쓰는 시간(켤 때 `dur` 를 옮겨 둔다 — 켠 뒤 팝오버를 바꿔도 지금 판의 자동 꺼짐 문장은 그대로다).
     dur: 4 * 3600 * 1000, cap: 0,
     // 🆕 첫 관측 진행 표시(사용자 결정 2026-10-28) — `doneReads` = 기다리던 것이 도착한 읽기 번호(그 읽기까지만 「③ 도착 ✓」를 말한다).
-    doneWhat: '', doneReads: -1 }
+    doneWhat: '', doneReads: -1,
+    // 🆕 여러 창(ADR 0005 D4 보강 6 · 사용자 결정 2026-11-30): `by` = 이 창의 표지(위) · `peer` = **꺼진** 창이 읽은 제어 문서
+    //    (`{ kind: 'on'|'off'|'none'|'fail', doc, etag, exp, view, at, why }` — 열 때 한 번 · 켜기 직전 한 번) · `peerT` = 그 판의 끝에
+    //    줄·알약을 거두는 타이머 · `peekSeq` = 꺼진 창 읽기 순번(늦게 온 응답은 버린다) · `lostAt` = 사람이 누른 쓰기가 다른 창의 새
+    //    설정과 부딪혀 적용되지 않은 시각 · `durPick` = 이번에 연 팝오버에서 시간 칸을 골랐나(넘겨받기는 고른 때만 끝을 바꾼다).
+    by: liveNewBy(), peer: null, peerT: null, peekSeq: 0, lostAt: 0, durPick: false }
   // §3g 범위 축 — «누구 것»을 좁힌다. 무엇을 그리는지는 새 도식이 `outScope` 로 정한다(§17.22).
   // 🔴 **「보기 범위」는 「수집 범위」가 아니다**(G3). 수집 범위는 `control/desired.json` 의 `scope`
   //    (ADR 0005)이고 이쪽은 화면 필터일 뿐이다 — 재수집 0 · 추가 비용 0. 합치면 「화면만 좁혔는데
@@ -507,6 +534,9 @@
   let OBSROWS = []
   // 사용률(§17.25 · ADR 0011) — 관측 문서의 `utilization[]`. 짝이 어긋난 문서 = 없음(상태 행과 같은 규율)
   let UTROWS = null
+  // 🆕 1.19.0(§17.25-1 · ADR 0006 O14) — 그 문서의 사용량 단계(`utilization_plan`)와 관측 시각(나이의 기준 — 화면은 `Date.now()` 로 재지 않는다).
+  //   `UTROWS` 와 **같은 규율**로 함께 바뀐다(짝이 어긋난 문서 = 없음) · 옛 문서(1.18.0) = 단계 없음(메뉴 머리 「추세」 · 이유 문구 없음)
+  let UTMETA = null
   // 문서 하나를 화면의 「지금 문서」로 앉힌다. 🔴 구운 문서(로드 때 1회)와 실시간 채널(폴링)이 **이
   //    함수 하나**를 지난다 — 채널이 짝 판정을 따로 하면 구운 문서에서 잰 거부(검사 94)가 폴링한
   //    문서에서는 미측정이 된다. 짝·행을 **한 번에** 바꾼다: 하나라도 옛 문서에 남으면 배너와 카드가
@@ -519,6 +549,7 @@
     PAIR_FIX = pairFix(OBS_PAIRING)
     OBSROWS = OBS && !OBS_STALE && Array.isArray(OBS.observations) ? OBS.observations : []
     UTROWS = OBS && !OBS_STALE && Array.isArray(OBS.utilization) ? OBS.utilization : null
+    UTMETA = UTROWS ? { at: (OBS.run && OBS.run.observed_at) || null, plan: OBS.utilization_plan || null } : null
   }
   obsPairUp(OBS)
   // ---- 옵션형 근거 «출처»(ADR 0009 D6). 「고객이 흐름 로그·Container Insights 를 켰나」다 ----
@@ -576,7 +607,17 @@
     read_error: NT_T('읽는 중 예상하지 못한 오류가 발생했습니다')
   }
   const flowWhy = (c) => FLOW_WHY[c] || NT_T('읽지 못했습니다')
-  const flowLogTitle = (r) => [r.why_code, r.why, r.detail].filter(Boolean).join('\n')
+  // 🆕 2026-12-01(사용자 승인 · §3k K3 「시간 안전망」) — 상태 함수의 시간 안전망이 흐름 로그 단계에서 멈춘 로그는 엔진이 새 코드 없이
+  //   `used: false` + `capped` + 이유 줄 `why` = 마감 문장으로 적는다(`engine/src/nettopo/flowlogs.py:1417` · 문장 = `engine/src/nettopo/deadline.py:37`).
+  //   그 주기엔 한 줄도 읽지 않았다 → 「읽기 한도에 닿아 일부만 읽었습니다」가 아니라 C-3 마감 문장(「!」 상자 · 사용량과 같은 글)이다.
+  //   🔁 같은 날 정정(사용자 승인 「추천대로」): 엔진이 마감 문장을 `detail` 에 싣고 `why` 에는 `capped` 의 「읽기 한도에 닿아 …」를 달아
+  //   title 둘째 줄(원문 이유)이 첫 줄(마감)과 어긋났다 → 엔진이 `why` 에 마감 문장을 싣고 `detail` 은 비운다 · 여기는 `why` 로 가른다.
+  //   🔴 가르는 값 = 엔진이 싣는 원문 그대로다 — 옮긴 글과 견주면 영어 화면만 「일부만 읽었다」로 돌아간다(데이터는 옮기지 않는다).
+  //   진짜 한도(`_Stop("capped")` — 일부 읽음 · 목록 전 예산 소진)의 `why` 는 「읽기 한도에 닿아 …」다 → 옛 문장 그대로.
+  const FLOW_DEADLINE_WHY = '이번 주기의 마감 전에 끝낼 시간이 없어 확인하지 못했다(시간 안전망)'
+  const flowLate = (r) => r.used === false && r.why_code === 'capped' && r.why === FLOW_DEADLINE_WHY
+  const flowLogWhy = (r) => (flowLate(r) ? POP_DEADLINE : flowWhy(r.why_code))
+  const flowLogTitle = (r) => [r.why_code, r.why && NT_T(String(r.why)), r.detail && NT_T(String(r.detail))].filter(Boolean).join('\n')   // 엔진 문장(`why` · `detail` — PR-4 마감 문장 포함)은 표시할 때 옮긴다(§17.42 「데이터」 · 한국어 화면은 바이트 그대로 · 검사 196 ①)
   // 캔버스가 아는 이름 → 없으면 id 의 마지막 조각(계정·리전 접두는 화면에 내지 않는다).
   const nameOfId = (id) => { const n = id ? byId.get(id) : null; return (n && n.name) || String(id || '').split('/').pop() }
   const srcStats = () => {
@@ -737,7 +778,7 @@
     const done = logs.find((r) => r.used === true && !r.why_code)
     if (done) return { t: FLOW_READ, title: done.id }
     const r = logs.find(partialLog) || logs[0]
-    return { t: `${partialLog(r) ? NT_T('일부만 읽음') : NT_T('켜져 있지만 못 읽음')} — ${flowWhy(r.why_code)}`,
+    return { t: `${partialLog(r) ? NT_T('일부만 읽음') : NT_T('켜져 있지만 못 읽음')} — ${flowLogWhy(r)}`,
       title: `${r.id}\n${flowLogTitle(r)}` }
   }
   // 🔴 「이 구간을 **쟀나**」의 유일한 판별식. 계약상 `live` 는 `evidence.metric` + `datapoints ≥ 1`
@@ -751,12 +792,14 @@
   //    ① 선 자신의 관측: 어댑터가 실어 보낸 엔진 엣지 id(`w.obsIds`) ↔ 엣지 관측 행.
   //    ② 없으면 종단 상자의 `live`. `up` 은 승격하지 않는다 — 「describe 가 됐다」는 트래픽이
   //       흐른다는 뜻이 아니다. `down` 도 승격하지 않는다(적색은 카드 전용 어휘다, §8.3).
-  const wireObs = (w, L) => {
-    if (!S.monitor || !w) return null
+  //   `draw` = 그림의 상태 층이 부른다 — 그때만 문이 「모니터링 켬 · 또는 비교 칸이 열린 동안의 왼쪽」(`monDraw` · §3j J1 🆕 2026-12-02)이다. 배너·정보창·회계는 사람의 스위치 그대로.
+  //   🔴 문은 이 한 줄이다(도식 쪽에 또 두면 한쪽 브레이크가 죽는다 — aws-canvas.js 상태 층 머리 주석)
+  const wireObs = (w, L, draw) => {
+    if (!(draw ? monDraw() : S.monitor) || !w) return null
     // 🔵 **종류 게이트는 ① 이 아니라 ② 에만 걸린다**(결함 수정 2026-09-25 · ADR 0008 D8-1).
     //    이전 판은 여기서 `w.kind !== 'flow'` 를 잘라 **두 근거를 같이** 막았고, 그 결과가
     //    「측정으로 초록이 된 선 0개」였다: 엔진이 지표 근거를 붙이는 관계는 부착·엔드포인트 연결·
-    //    LB 배치 3종인데(`engine/src/nettopo/metrics.py:181-217`) 그 3종의 캔버스 종류는
+    //    LB 배치 3종인데(`engine/src/nettopo/metrics.py:461-520`) 그 3종의 캔버스 종류는
     //    `attachment`·`service`·`logical` 이라 전부 여기서 걸렸고, 남은 `flow` 선은 라우트
     //    재투영뿐이며 `route` 에는 지표 probe 가 없다 → **초록이 될 수 있는 선은 지표를 못 받고,
     //    지표를 받는 선은 초록이 될 수 없었다.**
@@ -824,7 +867,7 @@
   }
   // 🔴 인자는 **행 하나**다. 「어느 대상으로 보나」를 밖에서 받으면 같은 행이 호출자마다 다른 등급을
   //    받을 수 있고, 그건 계약이 아니라 호출 습관이 등급을 정하는 것이다. 엔진은 `observed_on` 을
-  //    **`target_id` 와 다를 때만** 적는다(`engine/src/nettopo/observe.py:319`) → 키의 **존재**가
+  //    **`target_id` 와 다를 때만** 적는다(`engine/src/nettopo/observe.py:969`) → 키의 **존재**가
   //    곧 B 다. 그래도 값 비교를 남긴 이유: 계약이 바뀌어 항상 적히게 되면 존재만 보는 판은 A 를
   //    전멸시키고 그 사실은 화면에서 안 보인다(조용한 오답보다 중복 조건이 싸다).
   const gradeOf = (row) => {
@@ -1185,7 +1228,7 @@
   // ---------------- 패널 ----------------
   // 🔴 결함(2026-09-24 발견): 관측 행의 `partial`·`error_count`·`why`·`evidence` 를 읽는 코드가
   //    **0곳**이어서 「정상」과 「정상이지만 지표를 못 읽었다」가 화면에서 완전히 같았다. 계약이 이
-  //    네 필드를 required 로 둔 이유가 바로 그것이다(`schema/observation.schema.json:131-152`:
+  //    네 필드를 required 로 둔 이유가 바로 그것이다(`schema/observation.schema.json:143-164`:
   //    「`up` 만 적으면 2층 실패가 사라진다」·「사유 없는 `?` 는 장식이다」). 카드 한 장의 사정은
   //    배너에 쓸 수 없으니(107장이다) **패널이 말한다** — 캔버스는 글리프 1자까지만 쓴다(§8.3).
   const OBS_WORD = { live: NT_T('지금 트래픽이 흐르고 있습니다'), up: NT_T('정상입니다(구조 조회 기준)'),
@@ -1254,7 +1297,7 @@
     if (o.partial) {
       // §3k K3: 이유는 사람 말로 — 원문 코드·AWS 메시지는 `title` 에만 둔다(검사 115 ③).
       const rs = (o.partial_reasons || []).filter((x) => x && (x.code || x.message))
-      const word = [...new Set(rs.map((x) => reasonWord(x.code)))].slice(0, 3).join(' · ')
+      const word = [...new Set(rs.map((x) => reasonWord(x.code, x.api)))].slice(0, 3).join(' · ')
       const raw = rs.map((x) => [x.code, x.message].filter(Boolean).join(' — ')).join(' / ')
       r.push([NT_T('부분 실패'), NT_T('근거의 일부를 읽지 못한 상태로 판정했습니다 — 「정상」과 같게 보지 마세요') + (word ? ' · ' + word : ''), raw])
     }
@@ -1423,6 +1466,8 @@
   const POP_WHY = [
     [(r) => r.rel && koWhy(r).startsWith(WHY_NONE_P.ko) && !/끝점/.test(koWhy(r)), NT_T('아직 그리지 못하는 연결 종류')],
     [(r) => r.rel && /보기 범위 밖/.test(koWhy(r)), NT_T('보기 범위 밖과의 연결(「계정: 전체」에서 표시)')],
+    // 라우트 선을 긋지 못함(§17.24 · 불변식 ④ · 2026-11-30) — 두 끝은 다 그려졌다(「캔버스에 없음」이 아니다) · 대상이 그 서브넷의 VPC 상자 밖에 섰다
+    [(r) => r.rel && /^라우트 선을 긋지 못했다/.test(koWhy(r)), NT_T('라우트 대상이 이 VPC 안에 그려지지 않아 선을 긋지 못함')],
     [(r) => r.rel, NT_T('연결된 리소스가 캔버스에 없음')],
     [(r) => koWhy(r).startsWith(WHY_NONE_P.ko), NT_T('아직 그리지 못하는 종류')],
     [(r) => /구성 일부를 읽지 못해/.test(koWhy(r)), NT_T('구성 일부를 읽지 못해 위치를 알 수 없음')],
@@ -1467,7 +1512,7 @@
   const monWhy = (o, k) => {
     if (k === 'partial') {
       const rs = (o.partial_reasons || []).filter((x) => x && (x.code || x.message))
-      const ws = [...new Set(rs.map((x) => reasonWord(x.code)))]   // 정보창 「부분 실패」 줄과 같은 말(§3k K3 — 원문은 title)
+      const ws = [...new Set(rs.map((x) => reasonWord(x.code, x.api)))]   // 정보창 「부분 실패」 줄과 같은 말(§3k K3 — 원문은 title)
       const word = ws.slice(0, 3).join(' · ')
       return { t: NT_T('근거의 일부를 읽지 못한 상태로 판정했습니다') + (word ? ' · ' + word : ''),
         title: rs.map((x) => [x.code, x.message].filter(Boolean).join(' — ')).join(' / ') }
@@ -1530,6 +1575,7 @@
     if (a.w > 0) z = Math.min(z, (0.8 * r.width) / a.w)
     if (a.h > 0) z = Math.min(z, (0.8 * r.height) / a.h)
     z = Math.max(z, Math.min(S.zoom, FOCUS_MAX))   // 누르기 전보다 멀어지지 않는다
+    camHand = true   // 사람이 고른 곳으로 갔다 — 비교 칸 계획을 다시 걸 때 이 칸은 그대로(§3j J3 · 2026-12-02)
     cmpAim(z, a.x + a.w / 2, a.y + a.h / 2)
     const ok = N.open(k)
     if (ok) { S.sel = k; setHash(k) }
@@ -1539,7 +1585,55 @@
   //   모니터링을 켰으면 「이상」·「일부 못 읽음」도 세운다(C-8) — 「관측 불가」만으로는 세우지 않는다(할 일이 없는 영원한 사실)
   const POP_KINDS = new Set(['deny', 'partial', 'undrawn'])
   const monRaise = () => { const M = monRows(); return !!M && (M.down.length > 0 || M.partial.length > 0) }
-  const probsOn = () => !CMP && ((T.partial || []).length > 0 || covAccounts().denied > 0 || listRows().length > 0) || monRaise()   // `monRaise` 는 `!CMP` 를 스스로 본다(`monOn`)
+  // ---- 「사용량」 절(§17.25-1 · §17.26 C-3 에 한 줄 · C-8 과 같은 서는 조건 + `S.util`) — 사용량 켬 · 짝이 맞는 문서 · 비교 칸 아님 ----
+  //   줄 = 규모 초과(종류별 수) · 시간 부족 · 읽지 못함(이유마다) · 이전 값(이유마다) · 계정 한도를 읽지 못함(이유마다) · 사용량 실패(도구 문제).
+  //   🔴 「계산 중」·「확인 중」·「5분 단위」만 있는 화면은 원을 세우지 않는다(지나가거나 정보일 뿐 — 원은 「진짜 문제」 자리다).
+  //   센다 = 측정(대상 · 측정) 하나를 한 번 — 목록 한 줄과 같은 단위. 🔴 하네스는 이것을 오라클로 쓰지 않는다(문서에서 따로 센다)
+  //   알려진 한계(§17.25-1): 여러 창이 설정을 서로 덮어써 사용량이 켜졌다 꺼졌다 하면 「계산 중」이 끝나지 않는데 원은 서지 않는다
+  function utIssues () {
+    const plan = UTMETA && UTMETA.plan
+    const failed = !!plan && plan.level === 'failed'
+    if (CMP || !S.util || OBS_STALE || !Array.isArray(UTROWS) || (!UTROWS.length && !failed)) return null
+    const out = { failed, skip: new Map(), nSkip: 0, late: 0, unread: new Map(), stale: new Map(), quota: new Map() }
+    if (failed) return out
+    const add = (M, key, r) => { const e = M.get(key) || { n: 0, raw: new Set() }; e.n++; e.raw.add([r.code, r.api, r.message].filter(Boolean).join(' · ')); M.set(key, e) }
+    for (const row of UTROWS) {
+      if (!row || !Array.isArray(row.measures)) continue
+      const n = byId.get(row.target_id) || mById.get(row.target_id)
+      const kind = n ? (HIST_TYPE[n.type] || TYPE_LABEL[n.type] || n.type) : NT_T('목록 자원')
+      for (const m of row.measures) {
+        const ws = Array.isArray(m.windows) ? m.windows : []
+        if (m.limit_reason) add(out.quota, popReason(m.limit_reason.code, m.limit_reason.api), m.limit_reason)
+        if (m.unread) { if (isDeadline(m.unread.code, m.unread.api)) out.late++; else add(out.unread, popReason(m.unread.code, m.unread.api), m.unread); continue }
+        if (ws.some((w) => w && w.over_budget === true)) { out.nSkip++; out.skip.set(kind, (out.skip.get(kind) || 0) + 1) }
+        if (ws.some((w) => w && w.unread && isDeadline(w.unread.code, w.unread.api))) out.late++
+        const wu = ws.find((w) => w && w.unread && !isDeadline(w.unread.code, w.unread.api))
+        if (wu) add(out.unread, popReason(wu.unread.code, wu.unread.api), wu.unread)
+        const wr = ws.find((w) => w && w.refresh_unread)
+        if (wr) add(out.stale, reasonWord(wr.refresh_unread.code, wr.refresh_unread.api), wr.refresh_unread)
+      }
+    }
+    return out
+  }
+  const utRaise = () => { const U = utIssues(); return !!U && (U.failed || U.nSkip > 0 || U.late > 0 || U.unread.size > 0 || U.stale.size > 0 || U.quota.size > 0) }
+  function utSection (U) {
+    const by = (M) => [...M.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+    const raw = (e) => [...e.raw].sort().join('\n')
+    const ln = (k, t, title) => `<div class="plu" data-ut="${k}"${title ? ` title="${esc(title)}"` : ''}>${esc(t)}</div>`
+    const out = [NT_T('<div class="psec" data-sec="util"><div class="pst">사용량 — 확인이 필요한 항목</div>')]
+    if (U.failed) out.push(ln('failed', POP_UTIL_FAIL, 'api_error · nettopo:utilization'))
+    if (U.nSkip) {
+      const kinds = by(U.skip).map(([k, n]) => `${k} ${n}`).join(' · ')
+      out.push(ln('skip', NT_T('규모 초과로 계산하지 않은 대상 {0}개({1}) — 자원이 많아 네트워크 길목 자원부터 계산합니다', [U.nSkip, kinds]), ''))
+    }
+    if (U.late) out.push(ln('late', NT_T('시간 부족으로 확인하지 못한 대상 {0}개 — {1}', [U.late, POP_DEADLINE]), 'timeout · nettopo:deadline'))
+    for (const [w, e] of by(U.unread)) out.push(ln('unread', NT_T('읽지 못한 대상 {0}개 — {1}', [e.n, w]), raw(e)))
+    for (const [w, e] of by(U.stale)) out.push(ln('stale', NT_T('이전 값으로 보여 주는 대상 {0}개 — 이번 주기에 다시 계산하지 못했습니다({1})', [e.n, w]), raw(e)))
+    for (const [w, e] of by(U.quota)) out.push(ln('quota', NT_T('계정 한도를 읽지 못한 한도 {0}개 — {1}', [e.n, w]), raw(e)))
+    out.push('</div>')
+    return out.join('')
+  }
+  const probsOn = () => !CMP && ((T.partial || []).length > 0 || covAccounts().denied > 0 || listRows().length > 0) || monRaise() || utRaise() || obsCutRows().length > 0   // `monRaise`·`utRaise`·`obsCutRows` 는 `!CMP` 를 스스로 본다
   function renderList () {
     if (!listEl) return
     const has = probsOn()
@@ -1563,6 +1657,8 @@
     // 모니터링을 켰을 때만(§17.26 C-8) — 꺼져 있으면 절이 **없다**(상자는 옛 내용 그대로)
     const M = monRows()
     if (M) out.push(monSection(M, new Set([...listEl.querySelectorAll('details.pmd[open]')].map((d) => d.dataset.mon))))
+    // 사용량을 켰을 때만(§17.25-1) — 확인이 필요한 줄이 하나라도 있을 때만 절이 선다(계산 중·확인 중만 = 절 없음 · 원 없음)
+    if (utRaise()) out.push(utSection(utIssues()))
     if (rows.length) {
       out.push('<div class="psec" data-sec="list">' +
         `<div class="pst" data-kind="undrawn">${esc(und ? und.text : '')}</div>` +
@@ -1624,14 +1720,17 @@
         (LIVE.setWhy ? NT_T(' · ⚠ 켜기·끄기 설정을 저장소에 쓰지 못했습니다({0}) — 화면은 그대로입니다', [LIVE.setWhy]) : '') +
         // 🆕 제어 키를 못 읽었다(보강 4 · 불변식 ④) — 화면은 마지막 그대로 · 경고 꼬리 하나
         (LIVE.ctlWhy ? NT_T(' · ⚠ 다른 창의 변경을 확인하지 못했습니다({0}) — 화면은 그대로입니다', [LIVE.ctlWhy]) : '') +
+        // 🆕 사람이 누른 쓰기가 다른 창의 새 설정과 부딪혔다(ADR 0005 D4 보강 6 (다)) — 쓰지 않고 그 설정을 보인다 · 5분 동안 말한다
+        (liveLost(Date.now()) ? NT_T(' · ⚠ 방금 다른 창이 바꿔 적용되지 않았습니다({0}) — 지금 화면은 그 창이 바꾼 설정입니다', [msHms(LIVE.lostAt)]) : '') +
         // 층을 막 켰다 — 지금 문서는 그 층 없이 만들어졌다(켜는 쓰기가 깨운 관측이 그 층을 싣고 온다)
         (pend.length ? (fast ? steps(NT_T('{0} 수집 중', [pend.join('·')])) : NT_T(' · {0} — 새 관측을 만드는 중입니다(도착하면 바로 표시됩니다)', [pend.join('·')])) : '')
       const keep = NT_T(' · 실시간은 {0} — 끄려면 {1}', [fol ? NT_T('{0} 뒤 자동으로 멈춥니다', [folLeft]) : NT_T('{0} 켜져 있습니다', [until]), liveBtns()])
       const dev = (x) => [x, NT_T('층: {0}', [layer]),
-        fol ? NT_T('따라 보기: 다른 창이 쓴 제어 키를 1분마다 읽기만 한다(쓰지도 연장하지도 않는다) · 그 판의 임대 {0}', [msHm(LIVE.lease)]) +
-          (LIVE.end ? NT_T(' · 그 창이 고른 끝 {0}', [msHm(LIVE.end)]) : NT_T(' · 그 창이 고른 끝을 모른다(옛 화면 파일의 판)')) + NT_T(' — 켠 창을 닫으면 임대 끝에 서버가 멈춘다')
-          : NT_T('상한: {0}', [LIVE.untilBy === 'url' ? NT_T('이 화면 파일의 주소가 그때 만료된다') : NT_T('켠 시각 + {0}', [durWord(LIVE.cap || LIVE.dur)])]),
-        LIVE.mode === 'lease' ? NT_T('임대: 서버 만료 {0} — 5분마다 15분씩 조건부 연장 · 창을 닫으면 약 20분 안에 멈춘다', [msHm(LIVE.lease)])
+        fol ? NT_T('따라 보기: 다른 창이 쓴 제어 키를 1분마다 읽기만 한다(켠 창이 연장하는 동안은 쓰지 않는다) · 그 판의 임대 {0}', [msHm(LIVE.lease)]) +
+          (LIVE.end ? NT_T(' · 그 창이 고른 끝 {0}', [msHm(LIVE.end)]) : NT_T(' · 그 창이 고른 끝을 모른다(옛 화면 파일의 판)')) + (LIVE.end ? NT_T(' — 켠 창이 연장을 멈추면 임대가 5분 남았을 때 이 창이 그 판을 조건으로 이어 연장한다') : NT_T(' — 켠 창을 닫으면 임대 끝에 서버가 멈춘다'))
+          : NT_T('상한: {0}', [LIVE.untilBy === 'url' ? NT_T('이 화면 파일의 주소가 그때 만료된다')
+            : LIVE.untilBy === 'end' ? NT_T('따라 보던 판의 끝을 이었다(넘겨받을 때 시간을 고르지 않았다)') : NT_T('켠 시각 + {0}', [durWord(LIVE.cap || LIVE.dur)])]),
+        LIVE.mode === 'lease' ? NT_T('임대: 서버 만료 {0} — 5분마다 15분씩 조건부 연장 · 창을 모두 닫으면 약 20분 안에 멈춘다', [msHm(LIVE.lease)])
           : fol ? '' : NT_T('임대 없음: 이 저장소는 조건부 연장을 못 받는다(CORS 에 if-match 가 없거나 ETag 를 못 읽었다) — 상한을 한 번에 썼다'),
         LIVE_SLOT.ctlGetUrl ? NT_T('제어 키 읽기: 1분마다(다른 창이 켜고 바꾸고 끈 것을 1분 안에 안다)') : NT_T('제어 키 읽기 주소 없음(옛 서명 함수) — 다른 창과 부딪히면 이 창만 끈다'),
         fast ? NT_T('켠 층을 기다리는 동안 10초마다 확인한다({0} 까지 · 그 뒤 1분마다){1}', [msHm(LIVE.asked + LIVE_WAIT_FOR_MS), chk])
@@ -1677,6 +1776,14 @@
       return [{ kind: 'live', text: NT_T('이 파일의 주소가 만료됐습니다 — 최신 index.html 을 다시 받으면 켤 수 있습니다'),
         dev: NT_T('서명 주소 만료 {0} · 켜기 하한 = 남은 수명 1분', [msHm(LIVE_SLOT.urlUntil)]) }]
     }
+    // 🆕 다른 창이 켜 둔 판을 읽었다(ADR 0005 D4 보강 6 (가) — 열 때 한 번 · 켜려다 한 번) — 켜기 **전에** 말한다. 이 창은 꺼진 그대로이고
+    //    누르면 그 설정에 이어 켠다(누름이 남이 켠 층을 끄지 않는다). 기준 시각 = 그 읽기(꺼진 동안 다시 읽지 않는다 — 확인 시각을 같이 말한다).
+    if (LIVE_SLOT && !S.monitor && livePeerOn(Date.now())) {
+      const p = LIVE.peer
+      return [{ kind: 'live', text: NT_T('다른 창에서 실시간을 켜 두었습니다 — {0}{1} · 이 창은 꺼져 있습니다. «모니터링» 또는 «사용률»을 누르면 그 설정에 이어 켭니다({2} 확인)',
+        [liveViewWords(p.view), Number.isFinite(p.view.end) ? NT_T(' · {0} 까지', [msHm(p.view.end)]) : '', msHms(p.at)]),
+      dev: NT_T('꺼진 창은 열 때 제어 키를 한 번 읽는다(꺼진 동안 다시 읽지 않는다 · 누르면 다시 읽고 그 판을 조건으로 쓴다) · 그 판의 임대 {0}', [msHm(p.exp)]) }]
+    }
     if (LIVE_SLOT && !S.monitor) {
       // 🔁 2026-10-28: 켜 둘 시간은 «모니터링» 팝오버에서 고른다(30분~8시간 · 기본 4시간) — 「사용률」 버튼은 고른 시간으로 켠다.
       return [{ kind: 'live', text: NT_T('실시간 갱신을 켤 수 있습니다 — 상단 «모니터링» 또는 «사용률»(각각 켭니다 · {0} · 이 화면 파일로는 ', [durWord(LIVE.dur)]) +
@@ -1713,6 +1820,30 @@
     }
     return [...G.values()]
   }
+  // 🆕 1.19.0(§17.25-1 C-3 이유 표 · ADR 0006 O14) — **관측 문서**의 1층·2층 칸을 상태 함수의 시간 안전망이 끊었다(`coverage` 의 `error` +
+  //   `timeout · nettopo:deadline`). 1층이 끊긴 쌍의 자원은 관측 행이 아예 없다(엔진은 못 읽은 칸의 행을 만들지 않는다) — 여기서 말하지 않으면
+  //   그 아이콘은 「상태 없음」으로 조용히 선다(불변식 ④). 「확인하지 못한 영역」 절에 곳·종류마다 한 줄 · 문장 = 시간 부족 문장(AWS 응답 시간 초과와 가른다).
+  //   모니터링을 켠 화면에서만(§17.26 C-8 과 같은 서는 조건 — 단 관측 행이 0 이어도 선다: 다 끊긴 주기가 가장 나쁘다) · 1층이 끊긴 칸의 2층 줄은 겹쳐 말하지 않는다
+  function obsCutRows () {
+    if (CMP || !S.monitor || !OBS || !OBS.run || OBS_STALE || !Array.isArray(OBS.coverage)) return []
+    const cut = (c) => !!c && c.status !== 'ok' && !!c.reason && isDeadline(c.reason.code, c.reason.api)
+    const d1 = new Set(OBS.coverage.filter((c) => cut(c) && c.layer === 'describe').map((c) => `${c.account_id}|${c.region}|${c.resource_type}`))
+    const G = new Map()
+    for (const c of OBS.coverage) {
+      if (!cut(c) || (c.layer !== 'describe' && d1.has(`${c.account_id}|${c.region}|${c.resource_type}`))) continue
+      const place = partialPlace({ target: '', acct: c.account_id, region: c.region })
+      const k = place + '|' + (c.layer === 'describe' ? 'd' : 'm')
+      if (!G.has(k)) G.set(k, { place, metric: c.layer !== 'describe', ts: [], raw: [] })
+      const g = G.get(k); g.ts.push(c.resource_type); g.raw.push(`${c.resource_type} · ${c.layer} — ${c.reason.code} · ${c.reason.api}`)
+    }
+    return [...G.values()].map((g) => {
+      const ts = [...new Set(g.ts)].map(typeWord)
+      const more = ts.length > 4 ? NT_T(' 외 {0}종', [ts.length - 4]) : ''   // 곳 줄(§3k K5)과 같은 꼴 — 넷까지 이름 · 나머지는 수
+      const what = ` · ${ts.slice(0, 4).join(', ')}${more}${g.metric ? NT_T(' (흐름 지표)') : ''}`
+      return { kind: 'partial', text: `${g.place}${what} — ${POP_DEADLINE}`, title: g.raw.join('\n'),
+        dev: NT_T('관측 문서 coverage · 상태 함수의 시간 안전망이 이 칸 앞에서 멈췄다(ADR 0006 O14) · 다음 주기에 다시 읽는다') }
+    })
+  }
   function bannerRows () {
     // §3k K3: 사람 문장은 코드의 사람 말 · 원문(코드 + AWS 메시지)은 `title` 과 개발 설명.
     // §3k K5: 같은 곳·같은 이유는 한 줄이고, 못 읽은 **종류**를 앞 4개까지 이름으로 말한다(나머지는 `외 N종`).
@@ -1724,6 +1855,7 @@
       return { kind: 'partial', text: `${g.place}${what} — ${popReason(g.items[0].code)}`,
         title: raw.join('\n'), dev: NT_T('원문: {0} · 사람 말(배너 옛 글): {1}', [raw.join(' / '), g.word]) }
     })
+    rows.push(...obsCutRows())
     // §3h H2: **권한 부재는 숫자로 말한다.** 🔴 새 도식은 사선을 칠하지 않는다(W5) — 그린 것은 정보창 「수집」
     //    줄이 말하고, 자원이 하나도 안 읽힌 계정은 그릴 칸이 없어 캔버스에 흔적이 0이다. 그 계정이 존재한다는
     //    사실은 이 줄이 **유일한 근거**다.
@@ -1913,7 +2045,7 @@
           const where = r.attached_to ? nameOfId(r.attached_to) : (r.level === 'network_interface' ? NT_T('ENI 단위') : NT_T('연결 대상 미확인'))
           rows.push({ kind: 'srclog',
             text: `${SRC_LABEL[s.kind] || NT_T('흐름 로그')} ${r.id}(${where}) — ` +
-              `${partialLog(r) ? NT_T('일부만 읽음') : NT_T('켜져 있지만 못 읽음')}: ${flowWhy(r.why_code)}`,
+              `${partialLog(r) ? NT_T('일부만 읽음') : NT_T('켜져 있지만 못 읽음')}: ${flowLogWhy(r)}`,
             title: flowLogTitle(r) })
         }
       }
@@ -1988,6 +2120,8 @@
         else if (LIVE.renewWhy) pills.push(NT_T('<span class="bpill warn">⚠ 연장 실패 — {0} 까지</span>', [esc(msHm(LIVE.lease))]))
         // 🆕 제어 키를 못 읽었다(보강 4) — 화면은 그대로지만 다른 창의 변경을 모른다
         else if (LIVE.ctlWhy) pills.push(NT_T('<span class="bpill warn">⚠ 다른 창 변경 확인 못 함</span>'))
+        // 🆕 사람이 누른 쓰기가 적용되지 않았다(다른 창이 방금 바꿨다 · ADR 0005 D4 보강 6 (다)) — 상세는 접혀 있으니 알약이 말한다(5분)
+        else if (liveLost(Date.now())) pills.push(NT_T('<span class="bpill warn">⚠ 방금 다른 창이 바꿔 적용되지 않았습니다</span>'))
         // 🆕 진행 표시(사용자 결정 2026-10-28) — 상세는 접혀 있는 것이 기본이라 경과는 알약에도 둔다(8분 창 안에서만 · 기준 = 마지막 읽기)
         else if (LIVE.phase === 'wait') pills.push(LIVE.pairWait ? NT_T('<span class="bpill">실시간 — 새 구조 관측 대기</span>')
           : liveWaiting(Date.now()) ? NT_T('<span class="bpill">실시간 — 관측 중 · 경과 {0}</span>', [esc(mss((LIVE.lastCheck || LIVE.asked) - LIVE.asked))])
@@ -1999,6 +2133,9 @@
         pills.push(`<span class="bpill${LIVE.noteWarn ? ' warn' : ''}">${esc(LIVE.notePill)}</span>`)
       } else if (LIVE_SLOT && !S.monitor && liveUrlDead(Date.now())) {
         pills.push(NT_T('<span class="bpill warn">⚠ 주소 만료 — 최신 index.html</span>'))
+      } else if (LIVE_SLOT && !S.monitor && livePeerOn(Date.now())) {
+        // 🆕 다른 창이 켜 둔 판(ADR 0005 D4 보강 6 (가)) — 이 창은 꺼져 있다 · 누르면 그 설정에 이어 켠다
+        pills.push(NT_T('<span class="bpill">다른 창에서 켜 둠</span>'))
       } else if (LIVE_SLOT && !S.monitor) {
         pills.push(NT_T('<span class="bpill">실시간 가능 — «모니터링»</span>'))
       } else if (UNSIGNED_PAGE) {
@@ -2127,7 +2264,7 @@
     const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
     bg.setAttribute('x', '0'); bg.setAttribute('y', '0')
     bg.setAttribute('width', String(cw)); bg.setAttribute('height', String(ch))
-    bg.setAttribute('fill', C.bg)
+    bg.setAttribute('fill', NT_AWS.tc(C.bg))   // 지금 화면 색의 바탕(§17.44 — 밝은 화면 = 흰색)
     src.insertBefore(bg, src.firstChild)
     if (lg) {
       const g = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${lg.svg}</svg>`, 'image/svg+xml').documentElement.firstChild
@@ -2204,17 +2341,34 @@
   // 🔴 변경점을 만드는 것은 **수집기의 차분**(`changes[]`)이고 렌더러가 아니다(불변식 ③).
   //    여기서 노드 두 벌을 비교해 «변경»을 발명하면 계약 밖에서 사실을 만드는 것이 된다.
   const DOCK_TABS = [['hist', NT_T('변경 이력')], ['notes', NT_T('특이사항')]]
+  // 🆕 이력의 시각은 **날짜와 함께** 말한다(§3j J0 「시각은 날짜와 함께」 · 사용자 요청 2026-11-30 · 검사 113 ⑧) — 목록이 최대 약 일주일이라
+  //    `12:04 KST` 만으로는 어느 날인지 모르고 자정 뒤 줄이 시간을 거꾸로 읽히게 했다. 모양 = `MM/DD HH:MM <표지>`(한/영 같은 숫자 모양).
+  //    🔁 날짜와 날짜 경계도 **보는 사람의 시간대**다(2026-11-30 안 A · §17.43) — 같은 줄이 서울에서 `01/02 00:04 KST`, 시애틀에서 `01/01 07:04 PST`.
+  //    `hhmm` = 혼자 읽히는 시각(줄 맨 앞 · 칸 머리 · 칸 title) · `hmOn` = 줄 안의 둘째 시각(그 줄 시각의 날짜를 물려받는다 — 다른 날일 때만 날짜).
+  const zDay = (ms) => NT_TIME.day(ms)
+  const sameDay = (a, b) => NT_TIME.date(a) === NT_TIME.date(b)
   const hhmm = (iso) => {
     const t = Date.parse(iso)
-    return Number.isFinite(t) ? msHm(t) : '—'
+    return Number.isFinite(t) ? `${zDay(t)} ${msHm(t)}` : '—'
+  }
+  const hmOn = (iso, ref) => {
+    const t = Date.parse(iso); const r = Date.parse(ref)
+    if (!Number.isFinite(t)) return '—'
+    return Number.isFinite(r) && sameDay(t, r) ? msHm(t) : `${zDay(t)} ${msHm(t)}`
+  }
+  // 줄 맨 앞 시각의 HTML — 글자(textContent)는 `hhmm` 과 같고 시각과 표지를 따로 감싼다: 표지가 길어(`UTC+5:30` · 반 시간 시간대)
+  //   이름 칸 12em 을 밀어낼 때는 **표지만** 시각 아래로 내려간다(§3j J0 「이름이 먼저 보인다」 · 검사 118 ① · §17.43 · flow.css `.hat .hz`).
+  const hatHtml = (iso) => {
+    const t = Date.parse(iso)
+    return Number.isFinite(t) ? `<span class="ht">${esc(`${zDay(t)} ${NT_TIME.clock(t)}`)}</span> <span class="hz">${esc(NT_TIME.label(t))}</span>` : '—'
   }
   // 🆕 접힌 반복은 양 끝을 말한다(§3j J0 「반복」 · QA B-20 · 사용자 승인 2026-10-21) — 줄 시각은 **마지막** 변화다. 시작(`first_at`)을
-  //    아는 줄만 `08:52 KST부터 09:11 KST까지 4회 반복` · 시작의 KST 날짜가 끝과 다르면 시작 앞에 `MM-DD`. 모르면 `N회 반복` 만(지어내지 않는다).
+  //    아는 줄만 `08:52 KST부터 09:11 KST까지 4회 반복`(서울에서 연 화면) · 시작의 날짜(보는 사람의 시간대)가 끝과 다르면 시작 앞에 `MM/DD`(줄 시각과 같은 모양 · 2026-11-30). 모르면 `N회 반복` 만(지어내지 않는다).
   const histRepeat = (r) => {
     const n = NT_T('{0}회 반복', [r.repeat])
     const a = r.first ? Date.parse(r.first) : NaN; const b = Date.parse(r.at)
     if (!Number.isFinite(a) || !Number.isFinite(b)) return n
-    const day = kstIso(a).slice(0, 10) === kstIso(b).slice(0, 10) ? '' : kstIso(a).slice(5, 10) + ' '
+    const day = sameDay(a, b) ? '' : zDay(a) + ' '
     return NT_T('{0}{1}부터 {2}까지 {3}', [day, msHm(a), msHm(b), n])
   }
   // 줄의 title 은 **AWS 식별자**(콘솔에서 찾을 수 있는 것)를 댄다 — 엔진 id 의 `종류/계정/리전/` 머리는 원어라
@@ -2278,16 +2432,17 @@
   const typeWord = (t) => (t && (HIST_TYPE[t] || TYPE_LABEL[t])) || NT_T('리소스')
   const relWord = (t) => (t && REL_LABEL[t]) || NT_T('관계')
   // 🔴 `changes[].target_kind` 는 **«선이냐 상자냐»**뿐이다(계약 enum `node|edge`) — 리소스 종류가
-  //    아니다. 종류는 캔버스 카드 → 엔진 id 첫 구획(`<종류>/<계정>/<리전>/<id>`, `engine/src/nettopo/model.py:24-38`)
+  //    아니다. 종류는 캔버스 카드 → 엔진 id 첫 구획(`<종류>/<계정>/<리전>/<id>`, `engine/src/nettopo/model.py:53-71`)
   //    → 없어진 것의 모습(`was`) 순으로 찾는다. 슬러그 id(픽스처·합성)에는 구획이 없다.
   // 🔴 **관계 id 는 `/` 가 아니라 `|` 로 구획된다**(엔진: `"<관계종류>|<출발>|<도착>[|<구분>]"`,
-  //    `engine/src/nettopo/collect.py:388-393`). `/` 로 쪼개면 `association|route_table` 이 종류 자리에 찍힌다.
+  //    `engine/src/nettopo/collect.py:635-646`). `/` 로 쪼개면 `association|route_table` 이 종류 자리에 찍힌다.
   const relOf = (id) => {
     const p = String(id || '').split('|')
     return p.length >= 3 ? { t: p[0] || null, a: p[1], b: p[2] } : null
   }
   const idNote = (id) => { const r = relOf(id); return r ? `${nativeOf(r.a)} → ${nativeOf(r.b)}` : nativeOf(id) }
-  const idTail = (id, name) => { const n = idNote(id); return n === name ? '' : ` (${n})` }
+  // 🆕 2026-12-03 계정 = 이름 자리에 이미 「이름 (앞4…뒤4)」(아래 `histName`) — 꼬리에 원 번호를 다시 붙이지 않는다(12자리가 title 로 샜다)
+  const idTail = (id, name) => { if (ACCT_ID.test(String(id || ''))) return ''; const n = idNote(id); return n === name ? '' : ` (${n})` }
   // 목록만 있는 리소스(라우팅 테이블·NACL·SG, §13-55)는 카드가 없다 — 표의 행이 native id 로 이름을 든다.
   const LIST_NAME = new Map((T.listOnly || []).filter((r) => r && r.id).map((r) => [String(r.id), r.name]))
   // 없어진 것의 이름: 수집기가 없어짐을 발견할 때 적은 모습(`was`, ADR 0006 규칙 11). 이력 전체에서 모은다 —
@@ -2320,7 +2475,11 @@
     if (w.type === 'vpc_endpoint' && a.service_name) return svcShortOf(a.service_name)
     return w.name || w.native_id || null
   }
+  // 🆕 2026-12-03 계정 단위 줄(「계정 111122223333 · 정상 → 관측 불가」)도 캔버스 계정 이름표와 같은 꼴(§17.5 · 검사 173) — 「이름 (앞4…뒤4)」 · 이름 없으면 가린 번호만
+  //   (수집한 계정이면 지금 이름 · 지운 계정·수집 밖 = 가린 번호) · 이력 독 줄 · title · 비교 머리가 다 이 함수를 지난다
+  const ACCT_ID = /^account\/(\d{12})$/
   function histName (id, was) {
+    const am = ACCT_ID.exec(String(id || '')); if (am) return acctText(am[1])
     const n = byId.get(id)
     const w = was && was.get(id)
     const tag = nameTag(n) || (w && !HIST_LIST_KIND.has(w.type) ? nameTag(w) : null)
@@ -2437,7 +2596,7 @@
   // 꼬리 = AWS 식별자(native id) 끝 4자 · 그래도 같으면 갈릴 때까지 늘린다(결정론 — 입력만 본다).
   // 🔴 12자리 숫자(계정 ID 꼴)는 빼고 센다 — 계정 ID 조각을 줄에 내지 않는다.
   const histTid = (id) => { const r = relOf(id); return r ? [r.b, r.a, id] : [id] }
-  const tailSrc = (id) => nativeOf(String(id || '').split('|').pop()).replace(/\d{12}/g, '')
+  const tailSrc = (id) => nativeOf(String(id || '').split('|').pop()).replace(/\d{12}|\d{4,7}…\d{4}/g, '')   // 가린 번호(수집 밖 계정 · `maskForeign`)도 뺀다
   function histSplit (rs) {
     const by = new Map()
     for (const r of rs) { if (r.mk) { if (!by.has(r.text)) by.set(r.text, []); by.get(r.text).push(r) } }
@@ -2476,7 +2635,7 @@
           full: NT_T('{0} 의 {1} 대상이 바뀌었습니다 — {2} 없어짐 · {3} 생김 ', [src, relWord(o.t), histName(o.b, was), histName(n.b, was)]) +
             `(${nativeOf(o.a)}: ${nativeOf(o.b)} → ${nativeOf(n.b)})` +
             (late ? NT_T(' · 옛 대상이 없어진 것은 {0} 에, 새 대상은 다음 구조 수집 뒤 {1} 에 확인했습니다', [kstAt(gone.at), kstAt(at)]) : ''),
-          occ: late ? NT_T('옛 대상 {0} 없어짐', [hhmm(gone.at)]) : null, repeat: 1, lateGone: late ? gone : null })
+          occ: late ? NT_T('옛 대상 {0} 없어짐', [hmOn(gone.at, at)]) : null, repeat: 1, lateGone: late ? gone : null })
       }
       // ② 생김·없어짐 — 같은 변경 · 같은 대상(선/상자) · 같은 종류는 한 줄로 묶는다
       const groups = new Map()
@@ -2522,7 +2681,7 @@
           full: NT_T('{0} {1}{2} — 상태가 바뀌었다{3}', [who.word, who.name, idTail(c.target_id, who.name), extra]) +
             (occ ? NT_T(' · 실제로 {0} 분 {1} (목록 시각 {2} = 확인한 때)', [verb[1], kstAt(occ), kstAt(c.at)]) : '') +
             ((c.repeat_count || 1) > 1 && typeof c.first_at === 'string' ? NT_T(' · 반복 {0} 부터 {1} 까지', [kstAt(c.first_at), kstAt(c.at)]) : ''),
-          occ: occ ? NT_T('실제 {0}{1}', [hhmm(occ), verb[0] ? ' ' + verb[0] : '']) : null,
+          occ: occ ? NT_T('실제 {0}{1}', [hmOn(occ, c.at), verb[0] ? ' ' + verb[0] : '']) : null,
           repeat: c.repeat_count || 1, first: (c.repeat_count || 1) > 1 && typeof c.first_at === 'string' ? c.first_at : null })
       }
       histSplit(rows.filter((r) => r.at === at && r.kind !== 'now'))
@@ -2552,70 +2711,128 @@
     if (!stopMemo || stopMemo.cs !== cs) stopMemo = { cs, s: stoppedOf(cs, null) }
     return stopMemo.s
   }
-  // ---- 바뀐 곳으로 카메라를 옮긴다 (§3j J3 개정 · 사용자 결정 2026-10-14 QA B P8 · 검사 114 ⑦) ----
-  // 두 칸(왼쪽 = 지금 · 오른쪽 = 그때)이 **같은 함수**로 각자의 그림에서 바뀐 곳을 찾는다. 자리 = 표시가 앉는 자리
-  // (선 = 두 끝 + 꺾인 점 · 아이콘·상자 · 끝 자리). 그 그림에 없으면(왼쪽의 없어진 것) `near` = 들어 있던 곳·양 끝의 사슬에서
-  // 처음 찾은 자리. 아무것도 없으면 null — 지어내지 않는다(부르는 쪽은 평소 맞춤 그대로 둔다).
-  function cmpSpot (marks, seats) {
-    const rs = []
-    const box = (a) => { if (a) rs.push({ x: a.x, y: a.y, w: a.w, h: a.h }) }
-    const lines = (ls) => { for (const l of ls) { l.ends.forEach(box); for (const p of l.pts || []) rs.push({ x: p[0], y: p[1], w: 0, h: 0 }) } }
-    for (const m of marks || []) {
-      const n0 = rs.length
-      lines(NT_AWS.markLines(m.id))
-      if (rs.length === n0) box(NT_AWS.markAt(m.id))
-      if (rs.length === n0) { const s = NT_AWS.markSeat(m.id); if (s && s.at) box(s.at); else if (s && s.lines) lines(s.lines) }
-    }
-    // `near` 는 **하나도 못 찾았을 때만** 쓴다 — 찾은 자리가 있는데 옛 부모까지 넣으면 상자가 쓸데없이 커진다
-    // 🆕 `seats` = 모습(`was`)이 없어 그리지 못한 없어짐의 사슬(§3j J3 · QA B 2차 N-01) — 그리지는 않고 카메라만 그곳으로 간다
-    // `real` = 대상 **자신**을 이 그림에서 찾았다(표시 자리 · 사슬 첫 칸 = 그 자원 자신). 아니면 들어 있던 곳(대신 본 곳)이다
-    let real = rs.length > 0
-    if (!rs.length) {
-      for (const m of [...(marks || []), ...(seats || [])]) {
-        for (const chain of m.near || []) for (let i = 0; i < chain.length; i++) { const a = NT_AWS.markAt(chain[i]); if (a) { box(a); if (i === 0 && chain[i] === m.id) real = true; break } }
-      }
-    }
+  // ---- 두 칸 카메라 계획 하나 (§3j J3 개정 · 사용자 결정 2026-12-02 · 검사 211~213 · 114 ⑦ · 157) ----
+  // 부모가 계획 하나를 짓고(`cmpPlan`) 두 칸에 똑같이 건다. 각 칸은 제 그림의 자리만 안다(`cmpPane` — 대상 자신 · 대신 선 자리 · 들어 있던 곳의
+  // 사슬 상자 · 그림 크기 · 그림 칸 자리). 🔴 옛 판(2026-10-14 · 10-21)은 칸마다 제 칸 가운데 · 제 맞춤에서 출발해 따로 섰다 — 배율이 열기 전보다
+  //    멀어지고(132% → 67%) · 바뀐 라우트 줄이 195px 갈리고 · 자리 없는 줄의 배율이 다르고 · 창 크기에 밀리고 · 오른쪽이 15~37px 낮았다(실측 170회).
+  const cmpUnion = (rs) => {
     if (!rs.length) return null
     const x0 = Math.min(...rs.map((q) => q.x)); const y0 = Math.min(...rs.map((q) => q.y))
     const x1 = Math.max(...rs.map((q) => q.x + q.w)); const y1 = Math.max(...rs.map((q) => q.y + q.h))
-    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0, real }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
   }
-  // 두 칸이 **같은 곳**을 말하게 하는 닻(§3j J3 「두 칸 같은 배율 · 같은 곳」 · QA C 4단계 N-01 · 2026-10-21) — 바뀐 곳 가운데가
-  // 사슬(들어 있던 곳)의 각 상자 안 어디(비율)인가. 대상이 한쪽 그림에만 있으면(없어짐 = 오른쪽만 · 나중에 지운 생김 = 오른쪽만 ·
-  // 모습 없는 없어짐 = 왼쪽만) 다른 칸은 두 그림에 다 있는 첫 상자에서 같은 비율 자리를 가운데로 쓴다.
-  function cmpAnchors (marks, seats, cx, cy) {
-    const out = []; const seen = new Set()
+  // 대상 자신 = 이 칸 그림이 그 id 를 **제 자리로** 그린 것 — 관계 = 그 관계를 실은 선 전부(경로의 점 + 두 끝 상자) · 피어링 = 그 선 ·
+  //   자원 = 아이콘(묶음 `×N` 이면 그 묶음) · 포트 · 서브넷 · VPC 상자. 대표 자리(서브넷을 끈 화면 → VPC · 숨김 → 대표)는 대상 자신이 아니다(`markAt` 의 `self`)
+  function cmpSelf (id) {
+    const rs = []
+    const lines = (ls) => { for (const l of ls) { for (const a of l.ends) rs.push(a); for (const p of l.pts || []) rs.push({ x: p[0], y: p[1], w: 0, h: 0 }) } }
+    lines(NT_AWS.markLines(id))
+    if (!rs.length) { const s = NT_AWS.markSeat(id); if (s && s.lines) lines(s.lines) }
+    if (!rs.length) { const a = NT_AWS.markAt(id); if (a && a.self) rs.push(a) }
+    return cmpUnion(rs)
+  }
+  // 대신 선 자리 — 대상 자신이 이 칸에 **없을 때만**(§3j J3 「가운데」 2 — 「같은 비율 자리」는 계획이 먼저 본다): 대표 자리(서브넷을 끈 화면의 서브넷 → VPC ·
+  //   숨긴 자원 → 대표) → 선을 긋지 않는 관계의 끝 자리 · 목록 자원의 VPC(`markSeat`) → 들어 있던 곳(사슬마다 첫 상자). 아무것도 없으면 null — 지어내지 않는다
+  function cmpStand (m) {
+    const a = NT_AWS.markAt(m.id); if (a) return { x: a.x, y: a.y, w: a.w, h: a.h }
+    const s = NT_AWS.markSeat(m.id); if (s && s.at) return { x: s.at.x, y: s.at.y, w: s.at.w, h: s.at.h }
+    const rs = []
+    for (const chain of m.near || []) for (const id of chain) { const b = NT_AWS.markAt(id); if (b) { rs.push(b); break } }
+    return cmpUnion(rs)
+  }
+  // 이 칸 그림의 자리(계획의 재료) — 모델 좌표 · 그림 칸 자리(이 문서 화면) · 칸 안 여백(틀 안 칸 = 부모가 틀 자리에 더해 그림 칸 자리를 안다).
+  //   `order` · `boxes` = 들어 있던 곳의 사슬(사슬 순)과 이 그림에 있는 그 상자 — 「같은 비율 자리」의 닻(§3j J3 · 2026-10-21)
+  function cmpPane (marks, seats) {
+    const r = svgEl.getBoundingClientRect()
+    const self = []; const stand = []; const boxes = {}; const order = []
     for (const m of [...(marks || []), ...(seats || [])]) {
+      if (self.some((x) => x.id === m.id) || stand.some((x) => x.id === m.id)) continue
+      const b = cmpSelf(m.id)
+      if (b) self.push({ id: m.id, ...b }); else { const q = cmpStand(m); if (q) stand.push({ id: m.id, ...q }) }
       for (const chain of m.near || []) {
         for (const id of chain) {
-          if (seen.has(id)) continue
-          const a = NT_AWS.markAt(id)
-          if (a && a.w > 0 && a.h > 0) { seen.add(id); out.push({ id, fx: (cx - a.x) / a.w, fy: (cy - a.y) / a.h }) }
+          if (order.includes(id)) continue
+          order.push(id)
+          const a = NT_AWS.markAt(id); if (a && a.w > 0 && a.h > 0) boxes[id] = { x: a.x, y: a.y, w: a.w, h: a.h }
         }
       }
     }
-    return out
+    return { top: r.top, left: r.left, w: r.width, h: r.height, W: L ? L.canvasW : 0, H: L ? L.canvasH : 0, self, stand, boxes, order,
+      inset: { l: r.left, t: r.top, r: window.innerWidth - r.right, b: window.innerHeight - r.bottom } }
   }
-  const cmpMapped = (anchors) => {
-    for (const a of anchors || []) { const b = NT_AWS.markAt(a.id); if (b && b.w > 0 && b.h > 0) return { cx: b.x + a.fx * b.w, cy: b.y + a.fy * b.h, via: a.id } }
-    return null
+  // 배율 = max(열기 전 배율, 0.6) × 1.2(사용자 선택 20% · 2026-12-02) · 대상 상자가 칸 폭·띠 높이의 80% 를 넘으면 줄임 · 칸 맞춤 배율 이상 · 화면 한도 3
+  //   (휠·＋ 버튼의 한도 — `zoomBy` 의 3 · 넘기면 다음 ＋ 가 한도로 잘려 배율을 줄인다). 두 칸이 이 한 값을 쓴다(§3j J3)
+  const CMP_K = 1.2; const CMP_MIN = 0.6; const CMP_ZMAX = 3
+  // 칸 맞춤 배율 = 그 칸 그림 전체가 띠 안에 드는 배율(여백 16 · 상한 1) — `cmpFit`(칸의 「맞춤」 버튼)과 같은 식
+  const cmpFitZ = (w, h, W, H) => (W > 0 && H > 0 ? Math.min((w - 32) / W, (h - 32) / H, 1) : 1)
+  const cmpMid = (b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })
+  // 계획 — `base` = 열기 전 왼쪽 배율 · `P` = [왼쪽 칸, 오른쪽 칸](모르면 null · `cmpPane` + 화면 자리) · `band` = 두 칸이 같이 보이는 띠(화면 y).
+  //   가운데(칸마다): 대상 자신(두 칸이 다 찾았는데 상자가 다르면 **두 칸에 다 있는 대상**만) → 없는 칸만 대신 선 자리 — 다른 칸에 대상 자신이 있으면 그 가운데의
+  //   같은 비율 자리(두 그림에 다 있는 첫 사슬 상자) → 제 대신 선 자리 → 둘 다 없으면 제 그림 가운데. 어느 칸에도 자리가 없으면 두 칸 **한 맞춤**(작은 쪽).
+  //   가운데는 칸 폭의 가운데 · 띠의 가운데 높이(같은 대상이 두 칸에서 같은 화면 높이 — 오른쪽 칸은 머리·글자 목록 밑에서 시작한다). 이동은 정수 픽셀
+  function cmpPlan (base, P, band) {
+    const bh = Math.max(1, band.bot - band.top); const midY = band.top + bh / 2
+    const ids = P.map((p) => new Set(p ? p.self.map((x) => x.id) : []))
+    const both = P[0] && P[1] ? [...ids[0]].filter((id) => ids[1].has(id)) : []
+    const aim = P.map((p) => (!p || !p.self.length ? null
+      : { box: cmpUnion(both.length ? p.self.filter((x) => both.includes(x.id)) : p.self), via: 'self' }))
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i]; const o = P[1 - i]
+      if (!p || aim[i]) continue
+      if (o && aim[1 - i]) {
+        const c = cmpMid(aim[1 - i].box)
+        const k = o.order.find((id) => o.boxes[id] && p.boxes[id])
+        if (k) {
+          const a = o.boxes[k]; const b = p.boxes[k]
+          aim[i] = { pt: { x: b.x + ((c.x - a.x) / a.w) * b.w, y: b.y + ((c.y - a.y) / a.h) * b.h }, via: 'map', anchor: k }
+          continue
+        }
+      }
+      if (p.stand.length) aim[i] = { box: cmpUnion(p.stand), via: 'stand' }
+    }
+    const fits = P.filter(Boolean).map((p) => cmpFitZ(p.w, bh, p.W, p.H))
+    let z = 1; let mode = 'focus'
+    if (!aim.some(Boolean)) { mode = 'fit'; z = Math.min(...fits) } else {
+      z = Math.min(Math.max(Number.isFinite(base) && base > 0 ? base : CMP_MIN, CMP_MIN) * CMP_K, CMP_ZMAX)
+      P.forEach((p, i) => {
+        const b = p && aim[i] && aim[i].box; if (!b) return
+        if (b.w > 0) z = Math.min(z, (0.8 * p.w) / b.w)
+        if (b.h > 0) z = Math.min(z, (0.8 * bh) / b.h)
+      })
+      z = Math.max(z, ...fits)
+    }
+    const cams = P.map((p, i) => {
+      if (!p) return null
+      const a = aim[i]; const c = a ? (a.box ? cmpMid(a.box) : a.pt) : { x: p.W / 2, y: p.H / 2 }
+      return { tx: Math.round(p.w / 2 - c.x * z), ty: Math.round(midY - p.top - c.y * z), cx: c.x, cy: c.y, via: a ? a.via : 'fit', anchor: (a && a.anchor) || null }
+    })
+    return { mode, zoom: z, cams, band: { top: band.top, bot: band.bot } }
   }
-  // 배율 = max(전체 맞춤 × 1.5, 0.6) — 「조금 당긴다」 · 상한 1.4 · 바뀐 곳이 칸의 80% 를 넘으면 그만큼 줄인다 · 전체 맞춤보다 작아지지 않는다.
-  // 그 뒤 끌기·확대·맞춤은 평소 그대로다(확대 창 없음 — 옛 J3 폐기).
-  const FOCUS_K = 1.5; const FOCUS_MIN = 0.6; const FOCUS_MAX = 1.4
-  function cmpFocus (marks, seats) {
-    const R = cmpSpot(marks, seats)
-    const r = svgEl.getBoundingClientRect()
-    if (!R || !L || !(r.width > 0) || !(r.height > 0)) return null
-    const pad = 16
-    const fitZ = Math.min((r.width - 2 * pad) / L.canvasW, (r.height - 2 * pad) / L.canvasH, 1)
-    let z = Math.min(Math.max(fitZ * FOCUS_K, FOCUS_MIN), FOCUS_MAX)
-    if (R.w > 0) z = Math.min(z, (0.8 * r.width) / R.w)
-    if (R.h > 0) z = Math.min(z, (0.8 * r.height) / R.h)
-    z = Math.max(z, fitZ)
-    const cx = R.x + R.w / 2; const cy = R.y + R.h / 2
-    cmpAim(z, cx, cy)
-    return { spot: R, fit: fitZ, zoom: S.zoom, tx: S.tx, ty: S.ty, real: R.real, cx, cy, anchors: cmpAnchors(marks, seats, cx, cy) }
+  // 사람이 이 칸 카메라를 움직였나(끌기 · 휠 · ＋/− · 맞춤 · 전체 보기 · 리셋 · 이상 목록 줄) — 창 크기·독 닫기로 계획을 다시 걸 때 그 칸은 건너뛴다(§3j J3).
+  //   계획을 걸 때마다 지운다. 두 문서(부모 · 칸)가 저마다 하나씩 든다(칸마다 따로)
+  let camHand = false
+  // 열린 비교에 계획을 건다 — 왼쪽은 부모가 직접 · 오른쪽은 칸이 받은 값을 그대로 쓴다(`cmp-cam`). `again` = 창 크기·독 닫기로 다시 거는 것
+  function cmpPlace (again) {
+    const V = CMPV; if (!V) return null
+    const F = V.fm || { marks: V.marks, seats: V.seats }
+    const me = cmpPane(F.marks, F.seats)
+    const fr = V.frame ? V.frame.getBoundingClientRect() : null
+    let kid = null
+    if (fr && V.kid) {
+      const n = V.kid.inset || { l: 0, t: 0, r: 0, b: 0 }
+      // 크기 = 칸이 잰 제 그림 칸(틀 안 화면은 정수 px 로 선다 — 부모가 보는 틀 크기 479.5 가 칸 안에서는 480) · 자리 = 틀 자리 + 칸 안 여백
+      kid = { ...V.kid, top: fr.top + n.t, left: fr.left + n.l }
+    }
+    // 띠 = 두 그림 칸이 같이 보이는 세로 구간 — 칸이 아직 안 알렸으면 틀 자리로 잰다(칸 안 그림은 틀을 채운다)
+    const rTop = kid ? kid.top : fr ? fr.top : me.top; const rBot = kid ? kid.top + kid.h : fr ? fr.bottom : me.top + me.h
+    const plan = cmpPlan(V.cam ? V.cam.zoom : S.zoom, [me, kid], { top: Math.max(me.top, rTop), bot: Math.min(me.top + me.h, rBot) })
+    if (!again || !camHand) { S.zoom = plan.zoom; S.tx = plan.cams[0].tx; S.ty = plan.cams[0].ty; applyTransform(); camHand = false }
+    V.plan = plan
+    if (kid && V.frame.contentWindow) {
+      V.seq++
+      V.frame.contentWindow.postMessage({ nettopo: 'cmp-cam', seq: V.seq, again: !!again, zoom: plan.zoom, tx: plan.cams[1].tx, ty: plan.cams[1].ty }, '*')
+    }
+    return plan
   }
   function cmpAim (z, cx, cy) {
     const r = svgEl.getBoundingClientRect()
@@ -2624,21 +2841,14 @@
     S.ty = Math.round(r.height / 2 - cy * z)
     applyTransform()
   }
-  // 두 칸 맞추기(§3j J3 · 2026-10-21 · QA C 4단계 N-01) — 두 칸은 **같은 배율**이다. 배율 = 대상 자신을 찾은 칸의 배율(둘 다면 작은 쪽 —
-  //   두 칸 다 그 상자가 80% 안에 든다) · 둘 다 대신 본 곳이면 작은 쪽. 가운데 = 대상 자신(찾았으면) → 다른 칸의 닻(같은 비율 자리) →
-  //   제 들어 있던 곳. 🔴 각 칸이 제 그림 크기로 따로 배율을 재면 두 칸이 85%/24% 로 갈렸다(QA C 실측 9장 중 8장).
-  //   `me` = 이 칸의 계획(`cmpFocus` 값 · 없으면 null) · `other` = 다른 칸 계획의 요약. 돌려줌 = 이 칸이 실제로 선 자리.
-  const cmpShare = (me, other) => {
-    const ps = [me, other].filter(Boolean)
-    if (!ps.length) return null
-    const real = ps.filter((x) => x.real)
-    const z = Math.min(...(real.length ? real : ps).map((x) => x.zoom))
-    const at = me && me.real ? { cx: me.cx, cy: me.cy, via: null } : (other && other.real && cmpMapped(other.anchors)) || (me ? { cx: me.cx, cy: me.cy, via: null } : null)
-    if (!at) return me
-    cmpAim(z, at.cx, at.cy)
-    return { ...(me || {}), zoom: S.zoom, tx: S.tx, ty: S.ty, cx: at.cx, cy: at.cy, via: at.via, shared: true }
-  }
-  const cmpBrief = (f) => (f ? { real: !!f.real, zoom: f.zoom, cx: f.cx, cy: f.cy, anchors: f.anchors || [] } : null)
+  // 「모니터링 이상」 줄의 당김 상한(§17.26 C-8 `monFocus`) — 비교 칸 카메라(위 `CMP_*`)와 따로다
+  const FOCUS_MAX = 1.4
+  // 비교 중 왼쪽(지금) 상태 층(§3j J1 🆕 2026-12-02 · 검사 213) — 모니터링을 꺼 둔 화면에도 **그림의 상태 층만** 얹는다. 모니터링 스위치 · 배너 · 「!」 의
+  //   모니터링 이상 절 · 정보창 상태 칸 · 실시간 채널은 사람의 스위치(`S.monitor`) 그대로다. 닫으면 사람의 보기로 돌아온다(`cmpMonSync`)
+  const cmpMonOn = () => !CMP && !!CMPV
+  const monDraw = () => !!S.monitor || cmpMonOn()
+  // 상태 층만 다시 짓는다 — 모니터링을 켜 둔 화면은 이미 같은 층이 있어 손대지 않는다(바이트 그대로)
+  function cmpMonSync () { if (!CMP && !S.monitor && !OBS_STALE) NT_AWS.obsRedraw() }
   // ---- §3j 이력 비교 화면 — 부모 쪽 (J1·J2 · 검사 114) ----
   const byAtDesc = (a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)
   // t 의 변경 하나 → 오른쪽 그림 위의 표시 하나(J4). `id` 는 엔진 id 다 — 카드 id 와 같고(계정·리전 제외),
@@ -2650,7 +2860,7 @@
     if (c.kind !== 'status_changed') return null
     const v = OCC_VERB[`${c.from}→${c.to}`]
     const w = c.to === 'down' ? NT_T('이상') : v ? v[0] : `${ST_WORD[c.from] || NT_T('모름')} → ${ST_WORD[c.to] || NT_T('모름')}`
-    return { id: c.target_id, edge, kind: 'status', label: `${w} ${hhmm(c.occurred_at || c.at)}` }
+    return { id: c.target_id, edge, kind: 'status', label: `${w} ${hmOn(c.occurred_at || c.at, c.at)}` }
   }
   // 상태 되짚기(J2): 대상마다 t **뒤** 가장 이른 변경의 `from` 이 「그 변경 직후」의 판정이다. 없으면 지금 값.
   // 🔴 문서 정렬을 믿지 않고 `at` 을 잰다 — 나중 것의 `from` 을 쓰면 중간 상태를 「그때」로 그린다.
@@ -2799,6 +3009,7 @@
     S.histAt = null
     if (cam) { S.zoom = cam.zoom; S.tx = cam.tx; S.ty = cam.ty; applyTransform() }
     applyDim(L)
+    cmpMonSync()   // 왼쪽 상태 층은 사람의 모니터링 보기로 돌아간다(§3j J1 🆕 2026-12-02) — 꺼 두었으면 층이 다시 없다
     return true
   }
   // 그 그림에 자리가 없을 때 카메라가 대신 볼 곳(§3j J3 개정 · P8) — 자원 = 들어 있던 곳의 사슬, 관계 = 양 끝(각자 사슬).
@@ -2872,12 +3083,14 @@
         if (!fm.marks.some((m) => m.id === id) && !fm.seats.some((x) => x.id === id)) fm.seats.push({ id, near: cmpNear({ id, edge: !!relOf(id) }) })
       }
     }
-    CMPV = { at, n: here.length, el, frame: null, marks, seats, lost, R, struct, undrawn: null, ready: false, cam, focus: null, foc: fids, fm,
+    CMPV = { at, n: here.length, el, frame: null, marks, seats, lost, R, struct, undrawn: null, ready: false, cam, foc: fids, fm,
+      kid: null, plan: null, seq: 0, synced: 0,
       error: R.bad.length ? NT_T('이 시각의 구성도를 만들지 못했습니다 — {0}', [R.bad.slice(0, 2).join(' · ')]) : '' }
     if (!CMPV.error) {
       const obs = cmpObs(at, topo, lost)
       // 그 시각까지 흐르다가 멈춘 선(§3j J4 개정 · P8) — 칸의 관측 문서에는 이력이 없으므로 부모가 잘라 넘긴다
-      const cfg = { v: 1, at, topo, obs, marks, seats, focus: fm, stopped: [...stoppedOf(OBS.changes, at)].sort() }
+      // `base` = 열기 전 왼쪽 배율 — 칸이 부모의 계획을 받기 전 첫 그림을 같은 식으로 짓는다(§3j J3 · 2026-12-02)
+      const cfg = { v: 1, at, topo, obs, marks, seats, focus: fm, base: cam.zoom, stopped: [...stoppedOf(OBS.changes, at)].sort() }
       // 칸은 왼쪽 화면의 체크박스를 따른다(§17.23)
       cfg.aws = { az: S.awsAz !== false, sn: S.awsSn !== false }
       // 설정 태그는 실행되지 않는다(JSON) — CSP 해시 대상이 아니다. `<` 를 이스케이프해 태그를 닫지 못하게 한다.
@@ -2886,7 +3099,7 @@
       const fr = document.createElement('iframe')
       fr.setAttribute('sandbox', 'allow-scripts')
       fr.setAttribute('title', NT_T('{0} 변경 직후의 모습', [hhmm(at)]))
-      fr.srcdoc = DOC_SRC.replace('</head>', () => tag + '</head>')
+      fr.srcdoc = themedDoc(DOC_SRC).replace('</head>', () => tag + '</head>')   // 칸 = 왼쪽 화면 색(§17.44)
       el.appendChild(fr)
       CMPV.frame = fr
     }
@@ -2896,12 +3109,16 @@
       if (ev.target.closest('[data-call]') && CMPV) { const t = CMPV.at; cmpOpen(t, null); S.histAt = t; renderDock() }
     })
     document.getElementById('stage').after(el)
-    // 왼쪽(지금)도 바뀐 곳으로 간다(§3j J1·J3 개정 · P8) — 그림 내용은 그대로, 카메라만. 칸이 왼쪽을 반으로 줄인 뒤에 잰다
-    CMPV.focus = fm ? cmpFocus(fm.marks, fm.seats) : cmpFocus(marks, seats)
-    // 갈 곳을 모르면 왼쪽 칸 폭으로 다시 맞춘다 — 열기 전 전체 폭 카메라에 머물면 그림 절반이 칸 뒤에 가려진다(N-01 · 6단계)
-    if (!CMPV.focus) fit()
+    // 왼쪽(지금)도 바뀐 곳으로 간다(§3j J1·J3 개정 · P8) — 그림 내용은 그대로, 카메라만. 칸이 왼쪽을 반으로 줄인 뒤에 잰다.
+    //   🔁 2026-12-02: 칸이 제 자리를 알리기 전에는 왼쪽 자리만으로 같은 식의 계획에 먼저 선다 — 알리면(`cmp-ready`) 두 칸 계획으로 고쳐 선다.
+    //   갈 곳을 모르면 그 계획이 칸 맞춤이다(열기 전 전체 폭 카메라에 머물지 않는다 — N-01 · 6단계)
+    //   창 크기 · 독 닫기 · 칸 머리 아래 글자 목록으로 그림 칸 크기가 바뀌면 칸이 제 크기를 다시 알린다(`cmp-geo`) → 같은 계획을 다시 건다(사람이 움직인 칸은 그대로)
+    camHand = false
+    cmpPlace(false)
     // 비교가 열려 있는 동안 검색 흐림은 꺼진다(J1) — 회색화 채널이 두 뜻을 동시에 말하지 않게 한다.
     applyDim(L)
+    // 왼쪽(지금)도 상태 층을 보인다(§3j J1 🆕 2026-12-02) — 오른쪽 칸과 같은 층 · 지금 관측
+    cmpMonSync()
     return { at, open: true, n: here.length, marks: marks.length, struct, error: CMPV.error || null }
   }
   function toggleHistGroup (key) {
@@ -2933,27 +3150,31 @@
       const d = ev.data || {}
       if (d.nettopo === 'cmp-close') { cmpClose(); renderDock() } else if (d.nettopo === 'cmp-ready') {
         CMPV.undrawn = Array.isArray(d.undrawn) ? d.undrawn.map(String) : []
+        // 글자 목록을 먼저 고친다 — 목록 높이가 바뀌면 칸 안 그림 칸이 내려간다(띠가 바뀐다). 계획은 바뀐 자리로 잰다
         CMPV.el.querySelector('.clist').innerHTML = cmpListHtml()
-        // 두 칸을 같은 배율 · 같은 곳으로(§3j J3 · N-01) — 칸이 제 계획을 알려 오면 왼쪽을 맞추고 칸에 맞출 값을 보낸다.
+        // 두 칸 계획 하나(§3j J3 · 2026-12-02) — 칸이 제 그림의 자리를 알려 오면 부모가 계획을 짓고 왼쪽에 걸고 칸에 보낸다.
         //   칸이 받아 섰다고 답하면(`cmp-synced`) 그때가 「준비됨」이다
-        const kid = d.focus && typeof d.focus === 'object' ? d.focus : null
-        const mine = cmpBrief(CMPV.focus)
-        const got = cmpShare(CMPV.focus, kid)
-        if (got) CMPV.focus = got
-        CMPV.frame.contentWindow.postMessage({ nettopo: 'cmp-cam', other: mine }, '*')
+        CMPV.kid = d.pane && typeof d.pane === 'object' && Array.isArray(d.pane.self) ? d.pane : null
+        cmpPlace(false)
+        if (!CMPV.kid) CMPV.ready = true   // 자리를 못 알린 칸 — 맞출 값이 없다(왼쪽만 제 계획 · 기다리지 않는다)
+      } else if (d.nettopo === 'cmp-geo') {
+        // 칸의 그림 칸 크기가 바뀌었다(창 크기 · 독 닫기 · 글자 목록) — 같은 계획을 다시 건다(사람이 움직인 칸은 그대로 · §3j J3)
+        if (d.pane && typeof d.pane === 'object' && Array.isArray(d.pane.self)) { CMPV.kid = d.pane; cmpPlace(true) }
       } else if (d.nettopo === 'cmp-synced') {
-        CMPV.ready = true
+        if (d.seq === CMPV.seq) { CMPV.ready = true; CMPV.synced = d.seq }
       }
     })
   }
   // ---- §3j 이력 비교 화면 — 오른쪽 칸 쪽 (J3·J4 · 검사 114) ----
   // 이 문서가 비교 칸의 틀 안에서 돌 때만 쓴다(`CMP`). 그림 자체는 평소와 같은 배치·같은 그리기를 지난다 —
   // 여기 있는 것은 그 위에 얹는 **모양**(생김·없어짐)뿐이다. 🔁 개정(사용자 결정 2026-10-14 · QA B P8): 그림 위 글자 0
-  // (알약·시각 칩 폐기 — 목록 줄이 글로 말한다) · 확대 창 폐기(카메라가 바뀐 곳으로 간다 — `cmpFocus`).
+  // (알약·시각 칩 폐기 — 목록 줄이 글로 말한다) · 확대 창 폐기(카메라가 바뀐 곳으로 간다 — 부모가 짓는 두 칸 계획 `cmpPlan` · 2026-12-02).
   let CMPD = { marks: [], undrawn: [], keep: null }
   // 생긴 것 = 제 색 그대로 조금 선명·굵게(§3j J4 개정). 🔴 색을 바꾸지 않는다 — 흰색(선택 채널)·초록(흐름) 어느 쪽도 빌리지 않는다.
   //   인라인 `style` 로 둔다(그림 바이트에 남는다 — CSS 파일에만 두면 내보낸 그림에서 빠진다, 브레이크 `125-모양이CSS에만` 과 같은 이유).
-  const CMP_VIVID = 'filter:saturate(1.5) brightness(1.2)'
+  //   🆕 화면 색(§17.44): 밝은 화면은 흰 바탕이라 밝게 하면 흐려진다 → 짙게(`brightness(.85)`) · 어두운 화면 = 옛 값 그대로
+  const vividOf = (t) => (t === 'light' ? 'filter:saturate(1.5) brightness(.85)' : 'filter:saturate(1.5) brightness(1.2)')
+  let CMP_VIVID = vividOf(NT_THEME.get())
   // 그린 뒤에 모양을 얹는다. 🔴 선은 **엔진 관계 id(`obsIds`)로만** 찾는다 — 끝점 카드로 찾으면 같은 두 카드
   //    사이의 다른 관계에 표시가 앉는다. 선 하나가 관계 여럿을 묶고 있으면 **전부가 같은 변화일 때만** 선
   //    모양을 바꾼다. 일부만이면 모양은 그대로 두고 판정 기록(`label`)이 수를 말한다(묶인 나머지는 그대로 있다).
@@ -2976,7 +3197,7 @@
         const whole = same === w.obsIds.length
         const p = svgEl.querySelector(`.aw-ln[data-k="${CSS.escape(w.id)}"] path.aw-vis`)
         if (p && whole && m.kind === 'gone') {
-          p.setAttribute('stroke', C.dim); p.setAttribute('stroke-opacity', '0.6')
+          p.setAttribute('stroke', NT_AWS.tc(C.dim)); p.setAttribute('stroke-opacity', '0.6')
           p.setAttribute('stroke-dasharray', DASH.ghost); p.classList.remove('flowlive')
           p.setAttribute('data-cmp', 'gone')
           // 없어진 선에는 흐름 초록 겹도 멈춤 빨간 점선도 남기지 않는다 — 그때 그 선은 없어졌다
@@ -3018,7 +3239,7 @@
       if (m.kind === 'gone' && !inside) {
         if (g) { g.setAttribute('opacity', '0.45'); g.setAttribute('data-cmp', 'gone') }
         svg.push(`<rect x="${b.x - 3}" y="${b.y - 3}" width="${b.w + 6}" height="${b.h + 6}" rx="8" fill="none"` +
-          ` stroke="${C.dim}" stroke-opacity="0.8" stroke-width="2" stroke-dasharray="${DASH.ghost}" vector-effect="non-scaling-stroke"/>`)
+          ` stroke="${NT_AWS.tc(C.dim)}" stroke-opacity="0.8" stroke-width="2" stroke-dasharray="${DASH.ghost}" vector-effect="non-scaling-stroke"/>`)
       } else if (m.kind === 'add' && !inside) {
         if (g) {
           g.setAttribute('data-cmp', 'add'); g.setAttribute('style', CMP_VIVID)
@@ -3118,9 +3339,11 @@
       // 가른 줄(`split`)은 글자를 자르지 않고 접어 내린다 — 끝의 `(…xxxx)` 가 잘리면 가른 뜻이 없다(§3j J0 · 2026-10-21)
       return `<div class="hrow${on ? ' on' : ''}${r.kind === 'now' ? '' : ' past'}${r.cut ? ' cut' : ''}${r.split ? ' hsplit' : ''}" ` +
         `data-at="${esc(r.at)}"${r.kind === 'now' ? ' data-now' : ` data-ri="${i}"`} title="${esc(r.full || r.text)}">` +
-        `<span class="hat">${esc(hhmm(r.at))}</span>` +
-        (r.cut ? NT_T('<span class="hcut">끊김</span>') : '') +
+        `<span class="hat">${hatHtml(r.at)}</span>` +
         `<span class="hwhat">${r.split ? esc(r.text).replace(esc(r.split), `<span class="htail">${esc(r.split)}</span>`) : esc(r.text)}</span>` +
+        // 「끊김」 배지는 이름 **뒤**에 선다(🔁 2026-11-30 · §3j J0 「이름이 먼저 보인다」) — 시각에 날짜가 붙어 시각+배지+이름 12em 이 320px 독
+        //    한 줄을 넘었다. 앞에 두면 이름이 다음 줄로 밀리고(검사 118 ①) · 뒤에 두면 폭이 모자랄 때 배지가 실제 분·반복과 함께 다음 줄로 내려간다.
+        (r.cut ? NT_T('<span class="hcut">끊김</span>') : '') +
         (r.occ ? `<span class="hocc">${esc(r.occ)}</span>` : '') +
         (r.repeat > 1 ? `<span class="hn${r.first ? ' hfold' : ''}">${esc(histRepeat(r))}</span>` : '') +
         (r.group ? `<span class="hexp" data-hexp="${esc(r.group)}">${HIST_OPEN.has(r.group) ? '▾' : '▸'}</span>` : '') +
@@ -3243,15 +3466,20 @@
     TYPE_LABEL, SCOPE: S.scope, popReason, onOpt: () => cmpFollow(), onSel: (k) => { S.sel = k; setHash(k) }, rerender: () => render(L),
     // 사용률(§17.25) — 「사용률」 켬 · 모니터링과 **무관** · 「지금」 화면만(비교 칸 = 과거 시각에는 그리지 않는다 · 대장 95 와 같은 이유)
     util: { rows: () => (!CMP && S.util && !OBS_STALE && UTROWS && UTROWS.length ? UTROWS : null),
+      // 1.19.0(§17.25-1) — 그 행들의 문서 단계 · 관측 시각(나이의 기준). 행과 같은 문서에서 온다(`UTMETA`) · 없으면 `null`(옛 문서·옛 주입)
+      meta: () => (!CMP && S.util && !OBS_STALE && UTROWS ? UTMETA : null),
       on: () => !CMP && !!S.util, can: () => utilCan(), click: () => utilClick() },
     // §17.22 — 보기 범위 **때문에만** 빠진 모델 노드(필터·손으로 숨긴 것은 아니다)
     outScope: (id) => !!SCOPE && mById.has(id) && !inScope(id) && !((FILTER && !FILTER.has(id)) || HIDDEN.has(id)),
-    // 지금 그림의 구조 수집 시각(KST 글자) — 없으면 `null`(시각을 짓지 않는다 · §17.11 LB 「대상」 줄 꺼짐)
+    // 지금 그림의 구조 수집 시각(보는 사람의 시간대 글자 · §17.43) — 없으면 `null`(시각을 짓지 않는다 · §17.11 LB 「대상」 줄 꺼짐)
     structAt: () => (T.run && T.run.collected_at ? kstAt(T.run.collected_at) : null),
     // 실시간 모니터링(§17.20) — 판정은 이 파일이 한다(`obsOf`·`wireObs`). 새 도식은 자리와 모양만 정한다
-    obs: { on: () => !!S.monitor, C, node: (b) => (!obsIndex().size ? null : obsOf(b.node, b) || ''), line: (w) => wireObs(w, L),
+    obs: { on: () => !!S.monitor, C, node: (b) => (!obsIndex().size ? null : obsOf(b.node, b) || ''),
+      // 그림의 상태 층을 그리나(§3j J1 🆕 2026-12-02 · 검사 213) — 모니터링 켬 · 또는 비교 칸이 열린 동안의 왼쪽(지금). `on` 은 사람의 스위치 그대로다(정보창·배너가 읽는다)
+      draw: () => monDraw(),
+      line: (w) => wireObs(w, L, true),
       // 흐르다가 멈춘 선(§8.3 개정 · 사용자 결정 2026-10-14 QA B P8) — 빨간 점선. 지금 초록이면 초록이 이긴다(도식이 초록을 먼저 본다)
-      stopped: (w) => !!S.monitor && !OBS_STALE && (w.obsIds || []).some((id) => flowStopped().has(id)),
+      stopped: (w) => monDraw() && !OBS_STALE && (w.obsIds || []).some((id) => flowStopped().has(id)),
       // 정보창 「상태」 칸(§17.20). 아이콘 = `obsRows` 의 줄 · 선 = 판정 + 판정 근거
       rows: (b) => obsRows(b.node, b),
       // 모델 노드 **하나**의 관측 행(대표 묶음 없이 · §17.11 DX 행 — 연결 안에 든 VIF 줄마다). `null` = 꺼짐·짝 어긋남·관측 문서 없음
@@ -3260,7 +3488,7 @@
       word: (st, o) => (o && o.deleting === true ? OBS_DELETING : OBS_WORD[st] || st),   // 지우는 중(관측 1.12.0) — VIF 줄도 정보창 판정과 같은 말
       // DX VIF 의 BGP 피어 수(§17.11 DX 행) — 글은 `obsBgp` 한 곳
       bgp: (o) => obsBgp(o),   // 글은 `obsBgp` 한 곳(「모니터링 이상」 절의 상태 칸도 같은 글 · §17.26 C-8)
-      // 지금 얹힌 관측 문서의 시각(KST 글자) — 없으면 `null`(시각을 짓지 않는다 · §17.11 LB 「대상」 줄)
+      // 지금 얹힌 관측 문서의 시각(보는 사람의 시간대 글자 · §17.43) — 없으면 `null`(시각을 짓지 않는다 · §17.11 LB 「대상」 줄)
       at: () => (OBS && OBS.run && OBS.run.observed_at ? kstAt(OBS.run.observed_at) : null),
       lineRows: (w) => {
         if (!S.monitor || OBS_STALE || !OBSROWS.length) return null
@@ -3302,7 +3530,7 @@
 
   // 첫 화면 배율은 도식이 정한다(aws-canvas.js `fit`).
   function fit () {
-    // 비교 칸의 「맞춤」 = 그림 전체(평소와 같은 뜻). 첫 화면은 바뀐 곳이다(§3j J3 개정 · 시작 블록의 `cmpFocus`)
+    // 비교 칸의 「맞춤」 = 그림 전체(평소와 같은 뜻). 첫 화면은 바뀐 곳이다(§3j J3 개정 · 부모의 계획 `cmp-cam` · 그 전엔 시작 블록의 같은 식)
     if (CMP) return cmpFit()
     return NT_AWS.fit(L, awsCtx())
   }
@@ -3335,6 +3563,7 @@
     if (!drag) return
     S.tx = drag.tx + (ev.clientX - drag.x); S.ty = drag.ty + (ev.clientY - drag.y)
     if (Math.abs(ev.clientX - drag.x) + Math.abs(ev.clientY - drag.y) > 3) drag.moved = true
+    if (drag.moved) camHand = true   // 사람이 끌었다 — 비교 칸 계획을 다시 걸 때 이 칸은 그대로(§3j J3 · 2026-12-02)
     applyTransform()
   })
   window.addEventListener('mouseup', () => { drag = null; svgEl.classList.remove('drag') })
@@ -3345,7 +3574,7 @@
     const f = Math.exp(-ev.deltaY * 0.0015)
     const z = Math.max(0.12, Math.min(3, S.zoom * f))
     S.tx = mx - (mx - S.tx) * (z / S.zoom); S.ty = my - (my - S.ty) * (z / S.zoom)
-    S.zoom = z
+    S.zoom = z; camHand = true
     applyTransform()
   }, { passive: false })
 
@@ -3372,6 +3601,7 @@
     // §3j J1: 비교 칸의 닫는 경로 셋(✕ · 「지금」 줄 · Esc). 칸 안에 초점이 있으면 칸이 부모에게 닫아 달라고 한다.
     if (k === 'Escape' && CMP) { parent.postMessage({ nettopo: 'cmp-close' }, '*'); ev.preventDefault(); return }
     if (k === 'Escape' && CMPV) { cmpClose(); renderDock(); ev.preventDefault(); return }
+    if ('+=-_0fFaA'.includes(k) && k.length === 1) camHand = true   // 키로 움직인 카메라도 사람의 것이다(§3j J3 · 2026-12-02)
     if (k === '+' || k === '=') { zoomBy(1.25); ev.preventDefault() } else if (k === '-' || k === '_') { zoomBy(0.8); ev.preventDefault() } else if (k === '0') { resetView(); ev.preventDefault() } else if (k === 'f' || k === 'F') { fit(); ev.preventDefault() } else if (k === 'a' || k === 'A') { fitAll(); ev.preventDefault() }
   })
 
@@ -3536,6 +3766,9 @@
   // 🔁 2026-10-28(사용자 결정): 상한 = 켠 시각 + **고른 시간**(`LIVE.dur` · 30분~8시간 · 기본 4시간) — 아래 `liveEnd` 한 곳.
   const LIVE_LEASE_MS = 15 * 60 * 1000
   const LIVE_RENEW_MS = 5 * 60 * 1000
+  // 🆕 넘겨받아 잇기(ADR 0005 D4 보강 7 · 사용자 결정 2026-11-30) — 따라 보던 판의 임대가 이만큼 남았는데 판이 그대로면 켠 창이 10분째
+  //    연장하지 않은 것이다(5분마다 15분씩 쓰므로 따라 보는 창이 읽는 남은 임대는 보통 10~15분). 그때 따라 보던 창이 그 판을 조건으로 이어 연장한다(`liveTake`).
+  const LIVE_TAKE_MS = 5 * 60 * 1000
   // 켜는 판의 끝 = 고른 시간 · 이 화면 파일의 주소 만료 중 이른 것. 켜기·따라 보던 창이 바꾸기(새 주인)·팝오버 머리줄이 같이 쓴다.
   const liveEnd = (now) => {
     const byCap = now + LIVE.dur <= LIVE_SLOT.urlUntil
@@ -3560,7 +3793,10 @@
       monitor: S.monitor, utilShown: S.util, latest: canGoLatest(), pairWait: LIVE.pairWait,
       ctlGet: !!(LIVE_SLOT && LIVE_SLOT.ctlGetUrl), ctlReads: LIVE.ctlReads, ctlWhy: LIVE.ctlWhy, ctlSeen: LIVE.ctlSeen,
       ctlAt: LIVE.ctlAt ? msIso(LIVE.ctlAt) : null, end: LIVE.end ? msIso(LIVE.end) : null,
-      dur: LIVE.dur, cap: LIVE.cap, follow: LIVE.mode === 'follow' }
+      dur: LIVE.dur, cap: LIVE.cap, follow: LIVE.mode === 'follow',
+      // 🆕 보강 6 — 이 창의 표지(하네스만 읽는다 · 화면에 없다) · 꺼진 창이 읽은 판 · 「적용되지 않았습니다」 시각 · 고른 시간 칸
+      by: LIVE.by, peer: LIVE.peer ? { kind: LIVE.peer.kind, etag: LIVE.peer.etag || null, at: msIso(LIVE.peer.at), why: LIVE.peer.why || '' } : null,
+      peerOn: livePeerOn(Date.now()), lostAt: LIVE.lostAt ? msIso(LIVE.lostAt) : null, lost: liveLost(Date.now()), durPick: LIVE.durPick }
   }
   // 🆕 켜는 시간 고르기(사용자 결정 2026-10-28) — 팝오버의 다섯 칸. 🔴 8시간이 끝이다: 서버 천장(`handler.MAX_TTL` = 마지막 쓰기 + 8시간)과
   //    같은 값이라 옛 저장소(조건부 연장 불가 · 상한을 한 번에 쓴다)에서도 고른 시간이 그대로 지켜진다.
@@ -3608,10 +3844,88 @@
   }
   // 제어 문서의 지문 — 보강 1 의 「내 쓰기인가」 비교 재료. 핸들러가 읽는 넷(`live`·`layer2`·`utilization`·`expiresAt`) + 화면만 읽는
   // 둘(`monitor` = 모니터링을 보이나 · `until` = 켠 창이 고른 끝 시각 · 핸들러는 읽지 않는다 — `handler.decide`). 없는 값은 null.
+  // 🆕 + 쓴 창의 표지 `by`(보강 6 (라)) — 두 창이 같은 초에 같은 본문을 써도 지문이 갈린다(남의 쓰기를 「응답만 잃은 내 쓰기」로 이어받지 않는다).
   function ctlKey (d) {
     const v = (x) => (x === undefined ? null : x)
-    return JSON.stringify([v(d.live), v(d.layer2), v(d.utilization), v(d.monitor), v(d.expiresAt), v(d.until)])
+    return JSON.stringify([v(d.live), v(d.layer2), v(d.utilization), v(d.monitor), v(d.expiresAt), v(d.until), v(d.by)])
   }
+  // 🆕 제어 문서가 말하는 **설정**(보강 6) — 층 · 모니터링을 보이나 · 끝. 따라 보기(`liveFollow`) · 꺼진 창의 읽기(`livePeek`) ·
+  //    「설정이 같은가」(412 뒤 · `liveSameView`)가 같은 읽기를 쓴다(셋이 갈리면 같은 판을 서로 다르게 읽는다).
+  function ctlView (doc) {
+    const layer2 = doc.layer2 === true
+    // 핸들러와 같은 읽기 — `utilization` 이 없으면 옛 화면 파일의 판이다(2층을 따른다)
+    const util = doc.utilization === undefined || doc.utilization === null ? layer2 : doc.utilization === true
+    // `monitor` 는 화면만 읽는 칸이다 — 없으면(옛 화면 파일) 사용률만 켠 판(지표 없음 · 사용률 켬)이 아닌 한 모니터링이다.
+    const monitor = typeof doc.monitor === 'boolean' ? doc.monitor || !util : layer2 || !util
+    return { layer2, util, monitor, end: Date.parse(doc.until) }
+  }
+  // 두 설정이 같은가 — 끝은 초 단위로 본다(제어 문서의 시각은 초까지다 · `msIso`). 끝을 모르면(옛 판) 둘 다 모를 때만 같다.
+  function liveSameView (a, b) {
+    const sec = (ms) => (Number.isFinite(ms) ? Math.floor(ms / 1000) : null)
+    return !!a && !!b && a.layer2 === b.layer2 && a.util === b.util && a.monitor === b.monitor && sec(a.end) === sec(b.end)
+  }
+  // 이 창이 지금 보이는 설정 — 주인은 제가 쓴 판(끝 = 상한) · 따라 보는 창은 따라 보는 판(끝 = 그 판의 `until`)
+  const liveMyView = () => ({ layer2: !!LIVE.layer2, util: !!LIVE.util, monitor: !!S.monitor, end: LIVE.mode === 'follow' ? (LIVE.end || NaN) : LIVE.until })
+  // 설정의 사람 말(꺼진 창의 「다른 창에서 켜 둠」 줄) — 함수 선언이다(배너가 부른다)
+  function liveViewWords (v) {
+    return [v.monitor ? (v.layer2 ? NT_T('모니터링(지표까지)') : NT_T('모니터링(구조 조회만)')) : '', v.util ? NT_T('사용률') : ''].filter(Boolean).join(' + ')
+  }
+  // 🆕 꺼진 창이 「다른 창에서 켜 둠」을 말하나(보강 6 (가)) — 그 창이 정한 끝(모르면 그 판의 임대)까지만. 함수 선언이다(배너·알약이 부른다)
+  function livePeerOn (now) {
+    const p = LIVE.peer
+    return !LIVE.on && !LIVE.busy && !!p && p.kind === 'on' && now < (Number.isFinite(p.view.end) ? p.view.end : p.exp)
+  }
+  // 🆕 「방금 다른 창이 바꿔 적용되지 않았습니다」를 켜진 창이 아직 말하나(보강 6 (다) · 5분) — 함수 선언이다(배너·알약이 부른다)
+  function liveLost (now) { return LIVE.on && LIVE.lostAt > 0 && now - LIVE.lostAt < LIVE_LOST_MS }
+  // 제어 키 GET — **읽기 주소로만**(쓰기 주소로 GET 하면 진짜 S3 는 서명 불일치 403 · 검사 106). 따라 보기(`liveCtlRead`)와 꺼진 창의
+  // 읽기(`livePeek`)가 같이 쓴다. `inm` = 조건부 읽기의 판(없으면 조건 없이). 막히면(fetch 예외) null.
+  async function liveCtlGet (inm) {
+    let r = null
+    try {
+      r = await fetch(LIVE_SLOT.ctlGetUrl, { cache: 'no-store',
+        headers: inm ? { 'if-none-match': inm } : {} })
+    } catch (e) {
+      r = null
+    }
+    return r
+  }
+  // 🆕 꺼진 창의 제어 키 읽기(보강 6 (가)) — 열 때 한 번 · 켜기 직전 한 번. 🔴 조건 없이 읽는다(무엇이 있는지 봐야 하고, 그 판의 ETag 를
+  //    켜는 쓰기의 조건으로 쓴다). 결과 `kind` = 'on'(다른 창이 켜 둔 판 · 만료 전) | 'off'(꺼진 판 · 만료된 판 · 이 창이 쓴 판) |
+  //    'none'(404 — 그 버킷에서 한 번도 켠 적 없다) | 'fail'(못 읽음). 꺼진 창이면 `LIVE.peer` 에 적고 줄·알약을 다시 그린다.
+  async function livePeek () {
+    const seq = ++LIVE.peekSeq
+    LIVE.ctlReads++
+    const r = await liveCtlGet(null)
+    const at = Date.now()
+    let out = null
+    if (!r) out = { kind: 'fail', why: NT_T('요청이 차단됐습니다(네트워크 또는 CORS)') }
+    else if (r.status === 404) out = { kind: 'none' }
+    else if (r.status === 403) out = { kind: 'fail', why: at >= LIVE_SLOT.urlUntil ? NT_T('주소 서명이 만료됐습니다') : NT_T('저장소가 읽기를 거부했습니다(403)') }
+    else if (!r.ok) out = { kind: 'fail', why: NT_T('저장소 응답 {0}', [r.status]) }
+    else {
+      let doc = null
+      try { doc = JSON.parse(await r.text()) } catch (e) { doc = null }
+      if (!doc || typeof doc !== 'object' || Array.isArray(doc)) out = { kind: 'fail', why: NT_T('설정 문서의 형식이 올바르지 않습니다') }
+      else {
+        const exp = Date.parse(doc.expiresAt)
+        // 서버가 받는 켜짐(`handler.decide` — `live: true` · 만료 전)이고 **남이** 쓴 판일 때만 「다른 창에서 켜 둠」이다
+        const on = doc.live === true && Number.isFinite(exp) && exp > at && doc.by !== LIVE.by
+        out = { kind: on ? 'on' : 'off', doc, etag: r.headers.get('etag') || null, exp, view: ctlView(doc) }
+      }
+    }
+    out.at = at
+    if (seq === LIVE.peekSeq && !LIVE.on) {
+      LIVE.peer = out
+      // 그 창이 정한 끝(모르면 임대)이 지나면 줄·알약만 거둔다 — 요청 0 · `setTimeout` 상한(약 24.8일)을 넘는 끝은 걸지 않는다
+      clearTimeout(LIVE.peerT); LIVE.peerT = null
+      const left = out.kind === 'on' ? (Number.isFinite(out.view.end) ? out.view.end : out.exp) - at : 0
+      if (left > 0 && left < 2 ** 31) LIVE.peerT = setTimeout(() => { if (!LIVE.on) syncChrome(L) }, left + 1000)
+      if (!LIVE.busy) syncChrome(L)
+    }
+    return out
+  }
+  // 판 하나의 「설정」 지문 — 꺼진 창이 켜려다 412 를 받았을 때 다시 읽은 판이 켜기 직전에 본 판과 같은 설정인가(보강 6 (다))
+  const livePeerKey = (p) => (!p ? '' : p.kind === 'on' ? JSON.stringify([p.view.layer2, p.view.util, p.view.monitor, Math.floor(p.view.end / 1000) || null]) : p.kind === 'fail' ? 'fail' : 'off')
   // 🆕 제어 키 읽기(따라 보기 · 보강 4) — 결과 = 'same'(내가 마지막으로 쓴 판 · 또는 마지막으로 본 판 그대로) | 'mine'(판은 바뀌었지만
   //    이 창이 보낸 본문이다 = 응답만 끊긴 내 쓰기) | 'other'(다른 창의 판) | 'fail'(못 읽음 — 화면은 그대로) | 'stale'(읽는 사이 이 창이
   //    썼다 — 결과를 버린다). `fresh` = 조건 없이 읽는다(412 뒤 — 「무엇이 바뀌었나」를 봐야 한다).
@@ -3619,13 +3933,8 @@
     LIVE.ctlReads++
     LIVE.ctlAt = Date.now()
     const wseq = LIVE.wseq
-    let r = null
-    try {
-      r = await fetch(LIVE_SLOT.ctlGetUrl, { cache: 'no-store',
-        headers: !fresh && LIVE.ctlSeen ? { 'if-none-match': LIVE.ctlSeen } : {} })
-    } catch (e) {
-      return { kind: 'fail', why: NT_T('요청이 차단됐습니다(네트워크 또는 CORS)') }
-    }
+    const r = await liveCtlGet(!fresh && LIVE.ctlSeen ? LIVE.ctlSeen : null)
+    if (!r) return { kind: 'fail', why: NT_T('요청이 차단됐습니다(네트워크 또는 CORS)') }
     if (wseq !== LIVE.wseq || LIVE.wIn) return { kind: 'stale' }
     if (r.status === 304) return { kind: 'same' }
     if (r.status === 403) {
@@ -3664,12 +3973,8 @@
     const exp = Date.parse(doc.expiresAt)
     // 만료가 없거나 이미 지났다 = 서버가 받지 않는 판이다(`handler.decide`) — 켜진 척 따라가지 않는다.
     if (!Number.isFinite(exp) || exp <= now) { liveOff('stopped'); return 'off' }
-    const layer2 = doc.layer2 === true
-    // 핸들러와 같은 읽기 — `utilization` 이 없으면 옛 화면 파일의 판이다(2층을 따른다)
-    const util = doc.utilization === undefined || doc.utilization === null ? layer2 : doc.utilization === true
-    // `monitor` 는 화면만 읽는 칸이다 — 없으면(옛 화면 파일) 사용률만 켠 판(지표 없음 · 사용률 켬)이 아닌 한 모니터링이다.
-    const monitor = typeof doc.monitor === 'boolean' ? doc.monitor || !util : layer2 || !util
-    const end = Date.parse(doc.until)
+    // 설정 읽기는 `ctlView` 하나다(꺼진 창의 읽기 · 412 뒤 「같은 설정인가」와 같은 읽기 — 보강 6)
+    const { layer2, util, monitor, end } = ctlView(doc)
     const changed = layer2 !== LIVE.layer2 || util !== LIVE.util || monitor !== S.monitor
     clearTimeout(LIVE.renewT)
     // 이 창의 상한 = 그 창이 고른 끝 · 이 화면 파일의 주소 만료 중 이른 것. 끝을 모르는 옛 판이면 주소 만료만 — 멈춤은 임대(`lease`)가 말한다.
@@ -3692,14 +3997,21 @@
   // 🆕 412·409 = 판이 바뀌었다(보강 1). 🔴 누가 바꿨는지 **읽어서** 정한다 — 응답만 끊긴 내 쓰기면 그 판을 이어받아 다시 하고('mine'),
   //    다른 창이면 따라 보거나 끈다('handled'), 판이 아직 내 것이면(409 = 누가 쓰는 중) 잠시 뒤 다시 한다('busy'). 못 읽으면 덮지 않고
   //    따라 보기로 물러난다(쓰기 0 — 다음 1분 읽기가 판정한다 · 'handled'). 읽을 주소가 없는 화면(옛 서명 함수) = 옛 동작(이 창만 끈다).
-  async function liveConflict () {
+  // 🆕 보강 6 (다): `view` = **사람이 누른** 쓰기가 보던 설정(연장은 주지 않는다). 다시 읽은 다른 창의 판이 **같은 설정**이면(주인이 연장만
+  //    했다 · 다른 창이 같은 설정을 다시 썼다) 그 판을 따라 보고 'again'(새 판을 조건으로 한 번 더 쓴다 — 사람이 본 것은 틀리지 않았다) ·
+  //    다르면 따라 보거나 끄고 'handled'(쓰지 않는다 — 「방금 다른 창이 바꿔 적용되지 않았습니다」는 부른 쪽이 말한다).
+  async function liveConflict (view) {
     if (!LIVE_SLOT.ctlGetUrl) { liveOff('conflict'); return 'handled' }
     const seq = LIVE.seq
     const c = await liveCtlRead(true)
     if (!LIVE.on || seq !== LIVE.seq) return 'handled'
     if (c.kind === 'mine') { liveAdopt(c); return 'mine' }
     if (c.kind === 'same' || c.kind === 'stale') return 'busy'
-    if (c.kind === 'other') { liveCtlApply(c); return 'handled' }
+    if (c.kind === 'other') {
+      const same = !!view && !!c.doc && c.doc.live === true && liveSameView(ctlView(c.doc), view)
+      liveCtlApply(c)
+      return same && LIVE.on && LIVE.mode === 'follow' ? 'again' : 'handled'
+    }
     clearTimeout(LIVE.renewT)
     Object.assign(LIVE, { mode: 'follow', renewT: null, renewWhy: '', ctlWhy: c.why })
     syncChrome(L)
@@ -3715,7 +4027,8 @@
     if (c.kind === 'stale') return null
     if (c.kind === 'fail') { LIVE.ctlWhy = c.why; return null }
     LIVE.ctlWhy = ''
-    if (c.kind === 'same') return null
+    // 'same' = 판 그대로(304) — 따라 보는 창이면 넘겨받을 때인지 `livePoll` 이 본다(보강 7)
+    if (c.kind === 'same') return 'same'
     if (c.kind === 'mine') { liveAdopt(c); return null }
     return liveCtlApply(c)
   }
@@ -3790,8 +4103,13 @@
     // 🆕 1분마다 제어 키(보강 4 G) — 상태 읽기보다 **먼저**: 다른 창이 껐으면 여기서 끝나고, 바꿨으면 새 층으로 상태를 읽는다.
     //    🔴 빠른 읽기(10초)는 상태 문서만이다 — 제어 키는 그 사이에도 1분에 한 번이다.
     if (LIVE_SLOT.ctlGetUrl && Date.now() - LIVE.ctlAt >= LIVE_POLL_MS - LIVE_CTL_SLACK_MS) {
-      await liveCtlCheck()
+      const k = await liveCtlCheck()
       if (!LIVE.on) return liveInfo()
+      // 🆕 보강 7 — 방금 읽은 판이 따라 보던 판 그대로(또는 방금 따라 본 판)인데 그 임대가 곧 끝난다 = 켠 창이 연장을 멈췄다 → 이 창이 넘겨받아 잇는다
+      if (k === 'same' || k === 'follow') {
+        await liveTake()
+        if (!LIVE.on) return liveInfo()
+      }
     }
     const seq = LIVE.seq
     const before = LIVE.phase + '|' + LIVE.etag
@@ -3855,7 +4173,8 @@
     if (now >= LIVE.until) { liveOff(LIVE.untilBy); return true }
     if (LIVE.mode === 'lease' && now >= LIVE.lease) { liveOff(LIVE.renewWhy ? 'renew' : 'slept'); return true }
     // 🆕 따라 보는 판의 임대가 지났다 = 켠 창이 연장하지 않았다(닫았거나 잠들었다 · 보강 4 E) — 서버는 거기서 멈춘다.
-    if (LIVE.mode === 'follow' && now >= LIVE.lease) { liveOff('stopped'); return true }
+    //    🆕 보강 7: 이 창이 넘겨받으려다 쓰지 못한 채였으면(`renewWhy`) 그 사유로 말한다(「연장 요청이 닿지 않아 …」).
+    if (LIVE.mode === 'follow' && now >= LIVE.lease) { liveOff(LIVE.renewWhy ? 'renew' : 'stopped'); return true }
     return false
   }
   const liveRenewAt = (ms) => {
@@ -3872,6 +4191,7 @@
   //    잘못 말하지만 요금을 멈추는 쪽이다.
   //    🆕 그 한계를 보강 1(2026-10-28)이 닫았다: 412·409 면 제어 키를 읽어 **내가 보낸 본문**이면 그 판을 이어받고 다시 연장한다.
   //    🔴 따라 보는 창(`mode` = 'follow')은 연장하지 않는다(보강 4 (가)) — 연장은 마지막에 켜거나 바꾼 창 하나만 한다.
+  //    🆕 보강 7: 그 창이 연장을 멈추면 따라 보던 창이 `liveTake` 로 그 판을 넘겨받아 주인이 된다 — 그 뒤의 연장은 이 함수다.
   async function liveRenew (again) {
     if (!LIVE.on || LIVE.mode !== 'lease') return liveInfo()
     clearTimeout(LIVE.renewT); LIVE.renewT = null
@@ -3879,7 +4199,7 @@
     if (liveLapsed(now)) return liveInfo()
     const seq = LIVE.seq
     const body = { live: true, layer2: LIVE.layer2, utilization: LIVE.util }
-    Object.assign(body, { monitor: !!S.monitor, until: msIso(LIVE.until) })
+    Object.assign(body, { monitor: !!S.monitor, until: msIso(LIVE.until), by: LIVE.by })
     const lease = Math.min(now + LIVE_LEASE_MS, LIVE.until)
     let w = LIVE.ctlEtag ? await liveWrite({ ...body, expiresAt: msIso(lease) }, LIVE.ctlEtag) : null
     if (!LIVE.on || seq !== LIVE.seq) return liveInfo()
@@ -3910,10 +4230,61 @@
     syncChrome(L)
     return liveInfo()
   }
-  // `layer2` = 모니터링의 지표 층 · `opt` = 무엇을 켜나(기본 = 모니터링만 · 「사용률」 버튼은 `{ monitor: false, util: true }`)
-  async function liveOn (layer2, opt = { monitor: true, util: false }) {
-    if (!LIVE_SLOT || LIVE.on || LIVE.busy) return liveInfo()
+  // 🆕 넘겨받아 잇기(ADR 0005 D4 보강 7 · 사용자 결정 2026-11-30 · r03 B1·B2) — 켠 창이 연장을 멈췄다(닫았다 · 잠들었다 · 연장이 계속 실패한다).
+  //    따라 보던 판의 임대가 `LIVE_TAKE_MS` 이하로 남았는데 방금 읽은 판이 그대로면 이 창이 **그 판을 조건으로**(`If-Match` = `ctlSeen`) 이어
+  //    연장하고 주인이 된다. 본문 = 그 판의 설정 그대로 · 끝 = 이 창의 상한(그 판의 `until` · 주소 만료가 먼저면 그쪽 — 넘겨받기와 같다 · 보강 6 (마)) ·
+  //    임대 = 지금 + 15분(끝을 넘지 않는다) · 창 표지 = 이 창.
+  //    🔴 조건 없이 쓰지 않는다 — 같은 판을 조건으로 한 쓰기는 저장소가 하나만 받는다: 둘이 같이 넘겨받으려 해도 주인은 하나다(진 쪽 = 412 → 따라 본다) ·
+  //    그 사이 누가 껐으면(`live:false`) 412 → 읽어서 끈다(끈 것을 다시 켜지 않는다). 사람이 누른 것이 없으니 412 를 말하지 않는다(보강 6 (다)와 다르다).
+  //    넘겨받지 않는다: 끝을 모르는 판(옛 화면 파일 — 늘리지 않는다) · 임대가 이미 끝에 닿았다(늘릴 것이 없다) · 방금 못 읽었다 · 판 ETag 가 없다 ·
+  //    주소가 죽었다 · 이 창이 쓰는 중이다. 꺼진 창은 여기 오지 않는다(따라 보는 창만 — 실시간을 보고 있는 창).
+  function liveTakeDue (now) {
+    return LIVE.on && LIVE.mode === 'follow' && !LIVE.busy && !LIVE.wIn && !!LIVE.ctlSeen && LIVE.end > 0 && !LIVE.ctlWhy &&
+      now < LIVE.lease && LIVE.lease - now <= LIVE_TAKE_MS && Math.min(now + LIVE_LEASE_MS, LIVE.until) > LIVE.lease && !liveUrlDead(now)
+  }
+  async function liveTake () {
     const now = Date.now()
+    if (!liveTakeDue(now)) return null
+    const seq = LIVE.seq
+    const lease = Math.min(now + LIVE_LEASE_MS, LIVE.until)
+    const w = await liveWrite({ live: true, layer2: LIVE.layer2, utilization: LIVE.util, monitor: !!S.monitor, until: msIso(LIVE.until),
+      expiresAt: msIso(lease), by: LIVE.by }, LIVE.ctlSeen)
+    if (!LIVE.on || seq !== LIVE.seq) return null
+    // 다른 창이 먼저 넘겨받았거나 · 켠 창이 돌아와 연장했거나 · 누가 끄거나 바꿨다 → 읽어서 따른다(쓰지 않는다)
+    if (w.conflict) { await liveConflict(); return 'lost' }
+    // 못 썼다(5xx · 막힘 · 403) — 따라 보는 그대로 경고 꼬리 · 다음 1분 읽기에 다시 · 임대가 지나면 「연장 요청이 닿지 않아 …」(`liveLapsed`)
+    if (!w.ok) { LIVE.renewWhy = w.why; syncChrome(L); return 'fail' }
+    clearTimeout(LIVE.renewT)
+    Object.assign(LIVE, { mode: 'lease', lease, ctlEtag: w.etag || null, renewWhy: '', renewT: null, end: 0, ctlAt: Date.now(), ctlWhy: '' })
+    // ETag 를 못 읽었으면 켜기와 같이 옛 동작으로 떨어진다(`liveRenew` 가 상한을 한 번 쓴다)
+    if (LIVE.ctlEtag) liveRenewAt(LIVE_RENEW_MS)
+    else await liveRenew()
+    syncChrome(L)
+    return 'took'
+  }
+  // 🆕 따라 보던 판의 끝을 잇는다 — 이 화면 파일의 주소 만료가 먼저면 그쪽(ADR 0005 D4 보강 6 (마) · 켜기 `liveOn` 과 넘겨받기 `liveSet` 이 같이 쓴다)
+  const liveKeepEnd = (end) => (LIVE_SLOT.urlUntil <= end ? { until: LIVE_SLOT.urlUntil, by: 'url', cap: 0 } : { until: end, by: 'end', cap: 0 })
+  // 🆕 켜는 쓰기의 계획(보강 6 (가)(마)) — 본문 · 끝 · 임대 · 조건. `peer` = 켜기 직전에 읽은 판(없으면 = 읽기 주소가 없는 옛 서명 함수의 화면).
+  //    다른 창이 켜 둔 판이면 **그 설정에 누른 것만 더한다**(정하지 않은 칸 = 그 판) · 끝은 그 창이 정한 `until`(시간 칸을 고른 때만 새 끝).
+  function liveOnPlan (layer2, opt, peer, durPick) {
+    const now = Date.now()
+    const join = !!peer && peer.kind === 'on'
+    const base = join ? peer.view : { monitor: false, layer2: false, util: false }
+    const want = { monitor: opt.monitor === undefined ? base.monitor : !!opt.monitor,
+      layer2: layer2 === undefined ? base.layer2 : !!layer2, util: opt.util === undefined ? base.util : !!opt.util }
+    const keep = join && !durPick && Number.isFinite(peer.view.end) && peer.view.end > now
+    const { until, by: untilBy, cap } = keep ? liveKeepEnd(peer.view.end) : liveEnd(now)
+    const lease = Math.min(now + LIVE_LEASE_MS, until)
+    // 조건 = 방금 읽은 판 · 판이 없으면(404 — 덮을 것이 없다) · 판 ETag 를 못 읽는 저장소(옛 동작)는 조건 없이
+    const ifMatch = peer && peer.kind !== 'none' && peer.etag ? peer.etag : undefined
+    return { now, want, until, untilBy, cap, lease, ifMatch, join }
+  }
+  // `layer2` = 모니터링의 지표 층 · `opt` = 무엇을 켜나(기본 = 모니터링 · 「사용률」 버튼은 `{ util: true }`).
+  // 🆕 보강 6 (가): **누른 것만** 정한다 — 정하지 않은 칸(`undefined`)은 지금 판을 잇는다(다른 창이 켜 둔 판이면 그 설정 · 아니면 꺼짐).
+  //    그래서 «사용률» 누름이 다른 창이 켠 모니터링을 끄지 않는다(r03 A1 · H1). `#resume=` 은 셋을 다 정한다.
+  async function liveOn (layer2, opt = { monitor: true }) {
+    if (!LIVE_SLOT || LIVE.on || LIVE.busy) return liveInfo()
+    let now = Date.now()
     if (liveUrlDead(now)) {
       LIVE.note = NT_T('이 파일의 주소가 만료됐습니다 — 최신 index.html 을 다시 받으면 켤 수 있습니다')
       LIVE.notePill = NT_T('⚠ 주소 만료 — 최신 index.html')
@@ -3921,15 +4292,39 @@
       syncChrome(L)
       return liveInfo()
     }
-    const { until, by: untilBy, cap } = liveEnd(now)
-    const lease = Math.min(now + LIVE_LEASE_MS, until)
     LIVE.busy = true; LIVE.note = ''; LIVE.notePill = ''; LIVE.noteWarn = false
     syncChrome(L)
-    // 켜기는 **조건 없이** 쓴다 — 켜는 사람이 지금 이 창의 주인이다(다른 창의 판을 이어받는다).
-    // 🔴 `utilization` 은 **늘 명시한다** — 키가 없으면 상태 함수가 옛 화면 파일로 보고 2층을 따른다(`handler.decide`).
-    // 🆕 `monitor`·`until` 은 화면만 읽는다(따라 보는 창이 무엇을 보이고 언제 끝나는지 · 핸들러는 무시한다 — `handler.decide`).
-    const w = await liveWrite({ live: true, layer2: !!layer2, utilization: !!opt.util, expiresAt: msIso(lease), monitor: !!opt.monitor, until: msIso(until) })
+    const durPick = LIVE.durPick
+    LIVE.durPick = false
+    // 🆕 보강 6 (가): 켜기 **직전에** 제어 키를 읽는다 — 그 판이 켜는 쓰기의 조건(`If-Match`)이고, 다른 창이 켜 둔 판이면 그 설정에 이어 켠다.
+    //    🔴 못 읽으면 **쓰지 않는다**(맹목 켜기 0 — 다시 누르면 다시 읽는다). 읽기 주소가 없는 옛 서명 함수의 화면 = 옛 동작(읽지 않고 조건 없이 켠다 · 116 D).
+    let peer = LIVE_SLOT.ctlGetUrl ? await livePeek() : null
+    let plan = null
+    let w = null
+    for (let n = 0; n < 2 && !(peer && peer.kind === 'fail'); n++) {
+      plan = liveOnPlan(layer2, opt, peer, durPick)
+      // 🔴 `utilization` 은 **늘 명시한다** — 키가 없으면 상태 함수가 옛 화면 파일로 보고 2층을 따른다(`handler.decide`).
+      // 🆕 `monitor`·`until`·`by` 는 화면만 읽는다(따라 보는 창이 무엇을 보이고 언제 끝나는지 · 쓴 창 · 핸들러는 무시한다 — `handler.decide`).
+      w = await liveWrite({ live: true, layer2: plan.want.layer2, utilization: plan.want.util, expiresAt: msIso(plan.lease), monitor: plan.want.monitor,
+        until: msIso(plan.until), by: LIVE.by }, plan.ifMatch)
+      if (!w.conflict) break
+      // (다) 읽은 뒤 쓰기 전에 다른 창이 썼다(412) — 다시 읽어 **같은 설정**이면 새 판을 조건으로 한 번 더 · 다르면 쓰지 않는다
+      const again = await livePeek()
+      const same = livePeerKey(again) === livePeerKey(peer)
+      peer = again
+      if (!same) break
+    }
     LIVE.busy = false
+    if (peer && peer.kind === 'fail') w = { ok: false, why: NT_T('다른 창의 설정을 확인하지 못했습니다({0})', [peer.why]) }
+    if (w.conflict) {
+      // 🔴 덮지 않고 · 말없이 지나가지 않는다 — 꺼진 그대로 새 설정을 보이고 「방금 다른 창이 바꿔 적용되지 않았습니다」(다음 누름은 그 판에 잇는다)
+      LIVE.note = livePeerOn(Date.now()) ? NT_T('방금 다른 창이 바꿔 적용되지 않았습니다 — 다른 창이 {0} 로 켜 두었습니다 · 다시 누르면 그 설정에 이어 켭니다', [liveViewWords(peer.view)])
+        : NT_T('방금 다른 창이 바꿔 적용되지 않았습니다 — 지금은 꺼져 있습니다 · 다시 누르면 켭니다')
+      LIVE.notePill = NT_T('⚠ 방금 다른 창이 바꿔 적용되지 않았습니다')
+      LIVE.noteWarn = true
+      syncChrome(L)
+      return liveInfo()
+    }
     if (!w.ok) {
       LIVE.note = NT_T('실시간을 켜지 못했습니다 — {0} · {1}은 꺼진 상태 그대로입니다', [w.why, opt.monitor ? NT_T('모니터링') : NT_T('사용률')])
       LIVE.notePill = NT_T('⚠ 실시간 못 켬')
@@ -3937,15 +4332,19 @@
       syncChrome(L)
       return liveInfo()
     }
+    const { want, until, untilBy, cap, lease } = plan
+    now = plan.now
     LIVE.seq++
-    Object.assign(LIVE, { on: true, layer2: !!layer2, util: !!opt.util, setWhy: '', since: now, asked: now, until, untilBy, cap,
+    clearTimeout(LIVE.peerT)
+    Object.assign(LIVE, { on: true, layer2: want.layer2, util: want.util, setWhy: '', since: now, asked: now, until, untilBy, cap,
       etag: null, doc: null, docAt: 0, phase: 'wait', why: NT_T('첫 관측을 기다리는 중'), lastCheck: 0,
-      mode: 'lease', lease, ctlEtag: w.etag || null, renewWhy: '', ctlAt: now, ctlWhy: '', end: 0, doneWhat: '', doneReads: -1 })
+      mode: 'lease', lease, ctlEtag: w.etag || null, renewWhy: '', ctlAt: now, ctlWhy: '', end: 0, doneWhat: '', doneReads: -1,
+      peer: null, peerT: null, lostAt: 0 })
     clearTimeout(LIVE.offT)
     LIVE.offT = setTimeout(() => { liveOff(LIVE.untilBy) }, until - now)
     // 🔴 구운 문서를 먼저 내린다 — 켠 순간부터 화면의 상태는 **저장소의 것**이어야 한다.
     obsAdopt(null)
-    S.monitor = !!opt.monitor; S.util = !!opt.util
+    S.monitor = want.monitor; S.util = want.util
     syncToggles()
     liveRender()
     // ETag 를 못 읽었으면 지금 옛 동작으로 떨어진다(`liveRenew` 가 조건 없는 PUT 한 번으로 상한을 쓴다).
@@ -3964,7 +4363,7 @@
     const cap = LIVE.cap
     Object.assign(LIVE, { on: false, util: false, setWhy: '', pollT: null, offT: null, renewT: null, phase: null, why: '', etag: null,
       doc: null, docAt: 0, mode: null, lease: 0, ctlEtag: null, renewWhy: '',
-      ctlAt: 0, ctlSeen: null, ctlWhy: '', mine: [], end: 0, cap: 0, doneWhat: '', doneReads: -1 })
+      ctlAt: 0, ctlSeen: null, ctlWhy: '', mine: [], end: 0, cap: 0, doneWhat: '', doneReads: -1, lostAt: 0, peer: null })
     const again = NT_T(' · 다시 켜려면 «모니터링» 또는 «사용률»')
     // [줄 · 알약 · warn]. `user` 는 줄이 없다(누른 사람이 안다).
     const NOTE = {
@@ -3994,7 +4393,8 @@
     //    conflict 는 남의 판이라 덮지 않는다. 🔴 사람이 끈 것만 **조건 없이** 쓴다 — 끄기는 요금을 멈추는
     //    방향이라 다른 창의 켜짐을 덮어도 사람이 모르는 요금이 생기지 않는다.
     if (why === 'user') {
-      const w = await liveWrite({ live: false })
+      // 🆕 쓴 창의 표지(보강 6 (라)) — 누가 껐는지도 버킷의 버전 기록에 남는다
+      const w = await liveWrite({ live: false, by: LIVE.by })
       if (!w.ok && !LIVE.on) {
         LIVE.note = NT_T('끄기 요청이 실패했습니다 — {0} · 서버는 {1} 에 자동으로 멈춥니다', [w.why, msHm(lease)]) +
           NT_T('(그때까지 관측과 요금이 계속됩니다)')
@@ -4013,19 +4413,29 @@
     if (!monPopEl) return false
     const next = on === undefined ? !monPopEl.classList.contains('on') : !!on
     if (next && LIVE_SLOT) {
+      // 🆕 보강 6 (마): 팝오버를 **새로 열 때** 시간 칸 고름을 지운다 — 넘겨받기는 이번에 연 팝오버에서 고른 때만 끝을 바꾼다
+      if (!monPopEl.classList.contains('on')) LIVE.durPick = false
       const now = Date.now()
       const until = liveEnd(now).until
       const head = monPopEl.querySelector('.phead')
-      for (const c of monPopEl.querySelectorAll('[data-dur]')) c.classList.toggle('on', Number(c.dataset.dur) === LIVE.dur)
       // 🔴 켜기 **전에** 말한다: 언제까지 도는지 · 창을 닫으면 언제 멈추는지(요금도 그때까지다). 옛 저장소라
       //    조건부 연장이 안 되면 켠 뒤의 배너가 「창을 닫아도 그때까지 켜져 있다」로 고쳐 말한다(`liveRenew`).
       // 🆕 이 창이 주인으로 켜 둔 동안은 보기만 바꾼다 — 끝 시각은 켤 때 고른 그대로다(시간 칸을 숨긴다). 따라 보는 창이 바꾸면 새로 켜는 것과 같다.
       const own = LIVE.on && LIVE.mode !== 'follow'
+      // 🆕 다른 창의 판을 잇는 창(따라 보는 창 · 「다른 창에서 켜 둠」인 꺼진 창) — 고르기 전에는 그 창이 정한 끝을 말하고 칸을 누르지 않는다(보강 6 (마))
+      const theirs = own ? 0 : LIVE.on ? LIVE.end : livePeerOn(now) ? LIVE.peer.view.end : 0
+      const keep = theirs > now && !LIVE.durPick
+      for (const c of monPopEl.querySelectorAll('[data-dur]')) c.classList.toggle('on', !keep && Number(c.dataset.dur) === LIVE.dur)
       monPopEl.classList.toggle('own', own)
-      if (head && own) head.textContent = NT_T('실시간 갱신 — {0} 까지(켤 때 고른 그대로) · 보기만 바꿉니다', [msHm(LIVE.until)])
-      else if (head) {
+      if (head && own) {
+        head.textContent = LIVE.untilBy === 'end' ? NT_T('실시간 갱신 — {0} 까지(다른 창이 정한 끝 그대로) · 보기만 바꿉니다', [msHm(LIVE.until)])
+          : NT_T('실시간 갱신 — {0} 까지(켤 때 고른 그대로) · 보기만 바꿉니다', [msHm(LIVE.until)])
+      } else if (head && keep) {
+        head.textContent = NT_T('실시간 갱신 — 다른 창이 정한 {0} 까지 그대로 · 시간을 고르면 지금부터 그 시간으로 바뀝니다 · ', [msHm(Math.min(theirs, LIVE_SLOT.urlUntil))]) +
+          NT_T('고른 설정은 모든 창에 적용됩니다')
+      } else if (head) {
         head.textContent = NT_T('실시간 갱신 — {0} 까지({1}) · 켜면 바로 첫 관측 · 그 뒤 5분마다 · ', [msHm(until), durWord(LIVE.dur)]) +
-          NT_T('창을 닫으면 약 20분 안에 멈춥니다')
+          NT_T('창을 모두 닫으면 약 20분 안에 멈춥니다')
       }
     }
     monPopEl.classList.toggle('on', next)
@@ -4051,32 +4461,56 @@
     if (!LIVE_SLOT || (!LIVE.on && S.util)) return setFlag('util', !S.util)
     if (LIVE.busy) return null
     if (LIVE.on) { liveSet(S.monitor, S.monitor && LIVE.layer2, !S.util); return null }
-    liveOn(false, { monitor: false, util: true })
+    // 🆕 보강 6 (가): 사용률만 정한다 — 모니터링·지표 층은 지금 판을 잇는다(다른 창이 켜 둔 모니터링을 끄지 않는다 · 꺼진 판이면 사용률만)
+    liveOn(undefined, { util: true })
     return null
+  }
+  // 🆕 사람이 누른 쓰기가 다른 창의 새 설정과 부딪혀 적용되지 않았다(ADR 0005 D4 보강 6 (다)) — 말없이 지나가지 않는다(r03 I1).
+  //    켜진 채면(따라 보기로 옮겼다) 알약·줄 꼬리(5분) · 그 사이 다른 창이 껐거나 멈춰 꺼졌으면 꺼짐 문장 앞에 붙인다.
+  //    읽기 주소가 없는 옛 서명 함수의 화면은 옛 문장 그대로다(「다른 창에서 실시간 설정을 바꿨습니다 — 이 창은 … 껐습니다」).
+  function liveLostSay () {
+    if (LIVE.on) LIVE.lostAt = Date.now()
+    else if (LIVE_SLOT.ctlGetUrl && LIVE.note) {
+      LIVE.note = NT_T('방금 다른 창이 바꿔 적용되지 않았습니다 — {0}', [LIVE.note])
+      LIVE.notePill = NT_T('⚠ 방금 다른 창이 바꿔 적용되지 않았습니다')
+      LIVE.noteWarn = true
+    }
+    syncChrome(L)
+    return liveInfo()
   }
   // 켠 채로 무엇을 보나만 바꾼다 — 제어 키를 다시 쓴다(지금 판의 ETag 로 조건부 · 다른 창이 바꿨으면 덮지 않는다).
   //   둘 다 끄면 실시간을 끈다. 모니터링을 내리면 지표 층도 내린다(사용률만 보는 동안 흐름 지표 요금이 들지 않게)
-  // 🆕 따라 보던 창이 바꾸면 **새 주인**이다(보강 4 D · 사용자 결정 2026-10-28) — 켜기와 같다: 조건 없이 쓰고(`ctlEtag` 가 비어 있다),
-  //    고른 시간으로 새 상한·새 임대를 잡고 연장을 건다. 주인 창의 조건부 쓰기가 부딪히면(412·409) 읽어서 정한다(`liveConflict`).
+  // 🆕 따라 보던 창이 바꾸면 **새 주인**이다(보강 4 D · 사용자 결정 2026-10-28) — 새 임대를 잡고 연장을 건다. 주인 창의 조건부 쓰기가
+  //    부딪히면(412·409) 읽어서 정한다(`liveConflict`).
+  // 🔁 2026-11-30(보강 6 (나)(마)): 넘겨받기도 **조건부**다(`If-Match` = 보고 있던 판 `ctlSeen` — 묵은 판으로 주인의 새 변경을 덮지 않는다 · r03 G1) ·
+  //    끝은 따라 보던 판의 `until` 을 잇는다(팝오버에서 시간 칸을 고른 때만 새 끝 · r03 A2). 412 뒤 설정이 달라졌으면 쓰지 않고
+  //    「방금 다른 창이 바꿔 적용되지 않았습니다」(r03 I1 — 말없이 역할을 바꾸지 않는다) · 같으면(연장만) 새 판에 한 번 더.
   async function liveSet (monitor, layer2, util, again) {
     if (!LIVE.on || LIVE.busy) return liveInfo()
+    LIVE.lostAt = 0
     if (!monitor && !util) return liveOff('user')
     const seq = LIVE.seq
     const take = LIVE.mode === 'follow'
     const now = Date.now()
-    const nu = take ? liveEnd(now) : null
+    const durPick = LIVE.durPick
+    LIVE.durPick = false
+    const nu = !take ? null : !durPick && LIVE.end > now ? liveKeepEnd(LIVE.end) : liveEnd(now)
     const until = take ? nu.until : LIVE.until
     const lease = take || LIVE.mode === 'lease' ? Math.min(now + LIVE_LEASE_MS, until) : LIVE.until
-    if (take) LIVE.ctlEtag = null
+    // 조건 = 이 창이 보고 있던 판(주인 = 제가 마지막으로 쓴 판 · 따라 보던 창 = 따라 보던 판) — 판 ETag 를 못 읽는 저장소(옛 동작)만 조건 없이
+    const ifMatch = take ? LIVE.ctlSeen || undefined : LIVE.ctlEtag
+    const view = liveMyView()
     LIVE.busy = true
     syncChrome(L)
-    const w = await liveWrite({ live: true, layer2: !!layer2, utilization: !!util, monitor: !!monitor, until: msIso(until), expiresAt: msIso(lease) }, LIVE.ctlEtag)
+    const w = await liveWrite({ live: true, layer2: !!layer2, utilization: !!util, monitor: !!monitor, until: msIso(until), expiresAt: msIso(lease), by: LIVE.by }, ifMatch)
     LIVE.busy = false
     if (!LIVE.on || seq !== LIVE.seq) return liveInfo()
     if (w.conflict) {
-      const k = await liveConflict()
-      if (!LIVE.on || seq !== LIVE.seq || k === 'handled') return liveInfo()
-      if (k === 'mine' && !again) return liveSet(monitor, layer2, util, true)
+      const k = await liveConflict(view)
+      // 응답만 잃은 내 쓰기('mine') · 같은 설정의 새 판('again' — 이 창은 그 판을 따라 보기로 옮겼다) → 그 판을 조건으로 한 번 더
+      if (!again && (k === 'mine' || k === 'again') && LIVE.on && seq === LIVE.seq) { LIVE.durPick = durPick; return liveSet(monitor, layer2, util, true) }
+      if (k === 'handled' || k === 'again') return liveLostSay()
+      if (!LIVE.on || seq !== LIVE.seq) return liveInfo()
       LIVE.setWhy = w.why; syncChrome(L); return liveInfo()
     }
     if (!w.ok) { LIVE.setWhy = w.why; syncChrome(L); return liveInfo() }
@@ -4105,7 +4539,8 @@
       const du = ev.target.closest('[data-dur]')
       if (du) {
         const ms = Number(du.dataset.dur)
-        if (LIVE_DURS.includes(ms)) { LIVE.dur = ms; toggleMonPop(true); syncChrome(L) }
+        // 🆕 고른 때만 넘겨받기가 끝을 바꾼다(보강 6 (마)) — `durPick` 은 이 팝오버를 닫고 켜거나 바꿀 때 쓰고 지운다
+        if (LIVE_DURS.includes(ms)) { LIVE.dur = ms; LIVE.durPick = true; toggleMonPop(true); syncChrome(L) }
         return
       }
       const it = ev.target.closest('[data-live]')
@@ -4218,6 +4653,7 @@
 
   // ---------------- 웨이브 2 DOM 배선 (§13-55·59·62·63·64) ----------------
   // 제품 컨트롤과 하네스 API 가 **같은 함수**를 지난다(웨이브 1과 같은 이유).
+  const CAM_ACT = new Set(['zin', 'zout', 'fit', 'fitall', 'reset'])
   const CHROME_ACT = {
     zin: () => zoomBy(1.25), zout: () => zoomBy(0.8), fit, fitall: fitAll,
     reset: resetView, refresh, full: toggleFull,
@@ -4228,7 +4664,66 @@
   if (chromeEl) {
     chromeEl.addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-act]')
-      if (b && CHROME_ACT[b.dataset.act]) CHROME_ACT[b.dataset.act]()
+      if (b && CHROME_ACT[b.dataset.act]) {
+        if (CAM_ACT.has(b.dataset.act)) camHand = true   // 버튼으로 움직인 카메라도 사람의 것이다(§3j J3 · 2026-12-02)
+        CHROME_ACT[b.dataset.act]()
+      }
+    })
+  }
+  // ---- §17.44 화면 색 — 오른쪽 아래 버튼 줄의 칸 둘(☾ 어두운 화면 · ☀ 밝은 화면 · 「PNG」 아래) ----
+  // 누르면 **다시 열지 않고** 같은 배치를 다른 색으로 다시 칠한다(배율·위치·열린 정보창·강조·층 그대로) · 저장 = 브라우저 안 저장소(`NT_THEME` · 요청 0).
+  //   🔴 제품 스위치와 하네스(`__flowApi.setTheme`)가 **같은 함수**(`pickTheme`)를 지난다.
+  const themeEl = chromeEl ? chromeEl.querySelector('[data-act="theme"]') : null
+  function themePaint () {
+    if (!themeEl) return
+    const t = NT_THEME.get()
+    for (const c of themeEl.querySelectorAll('[data-theme]')) { const on = c.dataset.theme === t; c.classList.toggle('on', on); c.setAttribute('aria-checked', String(on)) }
+  }
+  // 저장하지 못했을 때 몇 초 서는 안내(`#theme-note` · 처음 쓸 때 만든다) — 조용히 잊지 않는다(§17.44 「저장」)
+  let themeNoteT = null
+  function themeNote (msg) {
+    let n = document.getElementById('theme-note')
+    if (!n) { n = document.createElement('div'); n.id = 'theme-note'; n.setAttribute('role', 'status'); (document.getElementById('stage') || document.body).appendChild(n) }
+    n.textContent = msg; n.hidden = false
+    clearTimeout(themeNoteT); themeNoteT = setTimeout(() => { n.hidden = true }, 6000)
+  }
+  // 비교 칸 문서 = 지금 화면 색(§17.44 「비교 칸」) — 원문을 뜬 뒤에 바꿨을 수 있으므로 `<html>` 의 속성을 그때마다 다시 단다
+  const themedDoc = (src) => src.replace(/<html\b[^>]*>/, (tag) => {
+    const t = tag.replace(/\sdata-theme="[^"]*"/, '')
+    return NT_THEME.get() === 'light' ? t.replace(/^<html/, '<html data-theme="light"') : t
+  })
+  // 화면 색이 바뀌면(스위치 · 비교 칸은 왼쪽의 알림) — 배치 그대로 다시 칠하고, 열려 있던 정보창을 다시 연다
+  function applyTheme (t) {
+    if (!NT_AWS.setTheme(t)) { themePaint(); return }
+    CMP_VIVID = vividOf(t)
+    if (L) {
+      const k = NT_AWS.openKey()
+      render(L)
+      if (k) NT_AWS.open(k)
+    }
+    themePaint()
+    if (CMPV && CMPV.frame && CMPV.frame.contentWindow) CMPV.frame.contentWindow.postMessage({ nettopo: 'cmp-theme', theme: t }, '*')
+  }
+  NT_THEME.on(applyTheme)
+  function pickTheme (t) {
+    const saved = NT_THEME.set(t)
+    if (!saved) themeNote(NT_T('화면 색을 저장하지 못했습니다 — 이 창에서만 바뀌고, 다시 열면 어두운 화면입니다'))
+    return { theme: NT_THEME.get(), saved }
+  }
+  if (themeEl) {
+    themeEl.addEventListener('click', (ev) => { const c = ev.target.closest('[data-theme]'); if (c) pickTheme(c.dataset.theme) })
+    themeEl.addEventListener('keydown', (ev) => {
+      const c = ev.target.closest('[data-theme]')
+      if (c && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); ev.stopPropagation(); pickTheme(c.dataset.theme) }
+    })
+    themePaint()
+  }
+  // 비교 칸 안 — 왼쪽이 화면 색을 바꾸면 따른다(저장하지 않는다 · 칸에는 저장소가 없다)
+  if (CMP) {
+    window.addEventListener('message', (ev) => {
+      if (ev.source !== window.parent) return
+      const d = ev.data || {}
+      if (d.nettopo === 'cmp-theme') NT_THEME.follow(d.theme)
     })
   }
   // 닫는 경로 넷(§17.26 C-3): ✕ · 원을 다시 누름 · 상자 **밖** 클릭 · Esc(위 keydown — 맨 먼저)
@@ -4317,7 +4812,7 @@
     const keep = { v: 1, ctl: LIVE_SLOT.controlUrl, at: Date.now(), monitor: !!S.monitor, utilShown: !!S.util,
       mode: LIVE.mode, lease: LIVE.lease, ctlEtag: LIVE.ctlEtag, ctlSeen: LIVE.ctlSeen, mine: LIVE.mine.slice(-8),
       layer2: LIVE.layer2, util: LIVE.util, since: LIVE.since, asked: LIVE.asked, until: LIVE.until, untilBy: LIVE.untilBy,
-      cap: LIVE.cap, dur: LIVE.dur, end: LIVE.end }
+      cap: LIVE.cap, dur: LIVE.dur, end: LIVE.end, by: LIVE.by }
     try { sessionStorage.setItem(LIVE_KEEP, JSON.stringify(keep)); return true } catch (e) { return false }
   }
   function liveRestore () {
@@ -4332,7 +4827,9 @@
       untilBy: k.untilBy, cap: k.cap, dur: k.dur || LIVE.dur, etag: null, doc: null, docAt: 0, phase: 'wait',
       why: NT_T('첫 관측을 기다리는 중'), lastCheck: 0, mode: k.mode, lease: k.lease, ctlEtag: k.ctlEtag || null,
       ctlSeen: k.ctlSeen || null, mine: Array.isArray(k.mine) ? k.mine.slice(-8) : [], renewWhy: '', ctlAt: 0, ctlWhy: '',
-      end: k.end || 0, doneWhat: '', doneReads: -1 })
+      end: k.end || 0, doneWhat: '', doneReads: -1,
+      // keep this window's id (ADR 0005 D4 add-on 6) — its own writes before the reload stay recognisable as its own
+      by: typeof k.by === 'string' && /^[0-9a-f]{12}$/.test(k.by) ? k.by : LIVE.by })
     clearTimeout(LIVE.offT)
     LIVE.offT = setTimeout(() => { liveOff(LIVE.untilBy) }, LIVE.until - now)
     obsAdopt(null)
@@ -4373,10 +4870,18 @@
     const ms = LIVE_SLOT.urlUntil - LIVE_MIN_URL_MS - Date.now() + 1000
     if (ms >= 1000 && ms < 2 ** 31) setTimeout(() => { syncChrome(L) }, ms)
   }
-  // 비교 칸의 첫 화면 = 바뀐 곳 가운데 + 조금 당김(§3j J3 개정 · P8). 바뀐 곳을 못 찾으면 전체 맞춤
-  let CMP_FOCUS = null
+  // 비교 칸의 첫 화면 = 바뀐 곳 가운데 + 조금 당김(§3j J3 개정 · P8). 🔁 2026-12-02: 부모의 계획(`cmp-cam`)이 오기 전 첫 그림을 **같은 식**으로
+  //   제 자리만 보고 짓는다(띠 = 제 그림 칸 · 열기 전 배율 = 부모가 넘긴 `base`) — 계획이 오면 그 값을 그대로 쓴다. 자리를 모르면 그 식이 칸 맞춤이다
+  let CMP_PANE = null; let CMP_CAM = null
   // 누른 줄이 있으면 그 대상만 감싼다(§3j J3 · 2026-10-21) — 표시는 그 시각 전부 그대로다
-  if (CMP) { const F = CMP.focus; CMP_FOCUS = F ? cmpFocus(F.marks, F.seats) : cmpFocus(CMP.marks, CMP.seats); if (!CMP_FOCUS) fit() } else fit()
+  const CMP_F = CMP ? CMP.focus || { marks: CMP.marks, seats: CMP.seats } : null
+  if (CMP) {
+    const F = CMP_F
+    CMP_PANE = cmpPane(F.marks, F.seats)
+    const p0 = cmpPlan(CMP.base, [null, CMP_PANE], { top: CMP_PANE.top, bot: CMP_PANE.top + CMP_PANE.h })
+    S.zoom = p0.zoom; S.tx = p0.cams[1].tx; S.ty = p0.cams[1].ty; applyTransform()
+    CMP_CAM = { seq: 0, zoom: S.zoom, tx: S.tx, ty: S.ty, plan: p0 }
+  } else fit()
   // 리셋은 «처음 본 그림»으로 돌아가는 것이다 → 초기 뷰를 그대로 보관한다(검사 59).
   INIT_VIEW = { zoom: S.zoom, tx: S.tx, ty: S.ty }
   if (!CMP) {
@@ -4384,22 +4889,38 @@
     applyHash()
     resumeFromHash()
     liveRestore()
+    // 🆕 꺼진 창도 열 때 제어 키를 **한 번** 읽는다(ADR 0005 D4 보강 6 (가)) — 다른 창이 켜 둔 판이면 켜기 전에 「다른 창에서 켜 둠」을 말한다.
+    //    `#resume=`·언어 전환 복원이 이미 켰거나 켜는 중이면 읽지 않는다(그쪽이 읽는다) · 죽은 주소 · 읽기 주소 없는 옛 서명 함수 = 요청 0.
+    if (LIVE_SLOT && LIVE_SLOT.ctlGetUrl && !LIVE.on && !LIVE.busy && !liveUrlDead(Date.now())) livePeek()
   } else {
     // 그림에 자리를 못 찾은 표시를 부모에게 알린다 — 부모의 글자 목록이 그것을 센다(불변식 ④).
     // 제 계획(배율 · 가운데 · 닻)을 같이 보낸다 — 부모가 두 칸을 같은 배율 · 같은 곳으로 맞춘다(§3j J3 · N-01)
+    // 부모가 지은 계획(§3j J3 · 2026-12-02)을 **그대로** 쓴다 — 칸은 배율 · 가운데를 따로 계산하지 않는다. `again`(창 크기 · 독 닫기)은 사람이 이 칸을
+    //   움직였으면 건너뛴다(칸마다 따로). 「리셋」은 이 칸이 처음 선 화면(계획)으로 돌아간다
     window.addEventListener('message', (ev) => {
       if (ev.source !== window.parent) return
       const d = ev.data || {}
       if (d.nettopo !== 'cmp-cam') return
-      const got = cmpShare(CMP_FOCUS, d.other && typeof d.other === 'object' ? d.other : null)
-      if (got) CMP_FOCUS = got
-      parent.postMessage({ nettopo: 'cmp-synced', zoom: S.zoom }, '*')
+      const ok = [d.zoom, d.tx, d.ty].every(Number.isFinite) && !(d.again && camHand)
+      if (ok) {
+        S.zoom = d.zoom; S.tx = d.tx; S.ty = d.ty; applyTransform()
+        INIT_VIEW = { zoom: S.zoom, tx: S.tx, ty: S.ty }; camHand = false
+        CMP_CAM = { seq: d.seq, zoom: d.zoom, tx: d.tx, ty: d.ty }
+      }
+      parent.postMessage({ nettopo: 'cmp-synced', seq: d.seq, applied: ok, zoom: S.zoom }, '*')
     })
-    parent.postMessage({ nettopo: 'cmp-ready', undrawn: CMPD.undrawn, focus: cmpBrief(CMP_FOCUS) }, '*')
+    // 틀 크기가 바뀌면(창 크기 · 독 닫기 · 칸 머리 아래 글자 목록) 제 그림 칸을 다시 알린다 — 부모가 계획을 다시 짓는다(§3j J3 · 2026-12-02)
+    window.addEventListener('resize', () => {
+      CMP_PANE = cmpPane(CMP_F.marks, CMP_F.seats)
+      parent.postMessage({ nettopo: 'cmp-geo', pane: CMP_PANE }, '*')
+    })
+    parent.postMessage({ nettopo: 'cmp-ready', undrawn: CMPD.undrawn, pane: CMP_PANE }, '*')
   }
 
   window.__flowApi = {
     S, byId, relayout, fit, fitAll, aws: () => NT_AWS,
+    // 화면 색(§17.44) — 스위치와 같은 함수(`pickTheme` = 저장 + 다시 칠하기) · 지금 화면 색
+    setTheme: pickTheme, theme: () => NT_THEME.get(),
     // 🔴 **하네스 주입구**다 — 화면에는 켜고 끄는 길이 없다(☰ 「흐름 애니메이션」 삭제 · 사용자 결정 2026-10-20 · 대장 130).
     //    기본값은 OS 「동작 줄이기」(`S.anim` 초기값)이고 하네스가 움직임을 세우고 재기 위해서만 부른다.
     setAnim: (on) => { S.anim = !!on; return render(L) },
@@ -4414,7 +4935,7 @@
     // §3j 비교 칸(검사 114). 부모에서는 `cmp` = 열린 칸의 요약(`dump().cmp`), 칸 안에서는 그린 표시·카메라(바뀐 곳).
     cmpClose: () => { const v = cmpClose(); renderDock(); return v },
     cmpDump: () => (CMP ? { at: CMP.at, marks: CMPD.marks.map((m) => ({ ...m })), undrawn: CMPD.undrawn.slice(),
-      keep: CMPD.keep, focus: CMP_FOCUS, foc: CMP.focus ? CMP.focus.marks.concat(CMP.focus.seats).map((m) => m.id).sort() : null, zoom: S.zoom, tx: S.tx, ty: S.ty } : null),
+      keep: CMPD.keep, pane: CMP_PANE, cam: CMP_CAM, foc: CMP.focus ? CMP.focus.marks.concat(CMP.focus.seats).map((m) => m.id).sort() : null, zoom: S.zoom, tx: S.tx, ty: S.ty } : null),
     askFilter, applyFilter, clearFilter, filterSet,
     modalOn: () => !!(modal && modal.classList.contains('on')),
     filterOn: () => !!FILTER,
@@ -4440,7 +4961,12 @@
     setMonitor: (on) => setFlag('monitor', on),
     setUtil: (on) => setFlag('util', on),
     // 사용률 주입구(검사 140~145) — 픽스처 토폴로지에 관측 문서가 없으므로 이것 없이는 원리적으로 못 잰다. 제품 경로와 같은 코드
-    setUtilization: (rows) => { UTROWS = Array.isArray(rows) ? rows.slice() : null; render(L); return (UTROWS || []).length },
+    // 🆕 1.19.0 — 둘째 인자 = 그 행들의 문서 `{ observed_at, plan }`(나이 · 단계를 주입한다 · 계획 §9). 옛 호출(행만) = 지금 뜻 그대로(단계·관측 시각 없음)
+    setUtilization: (rows, doc) => {
+      UTROWS = Array.isArray(rows) ? rows.slice() : null
+      UTMETA = UTROWS && doc ? { at: doc.observed_at || null, plan: doc.plan || null } : null
+      render(L); return (UTROWS || []).length
+    },
     // 보기 셋 = 두 버튼의 조합(하네스용 — 실시간 주소가 없는 화면에서만 쓴다). 'mon' = 모니터링만 · 'ut' = 사용률만 · 'both'
     setUtView: (v) => { S.monitor = v !== 'ut'; S.util = v !== 'mon'; if (!S.util) S.utPick = null; syncToggles(); render(L); return v },
     setUtWin: (m) => { S.utWin = +m; render(L); return S.utWin },
@@ -4494,7 +5020,8 @@
       nHistLimits: histLimits().length,
       // 오른쪽 비교 칸(§3j · 검사 114). 칸 **안의** 그림은 그 틀의 `__flowApi.cmpDump()` 가 말한다.
       cmp: CMPV ? { at: CMPV.at, n: CMPV.n, struct: CMPV.struct, ready: CMPV.ready, error: CMPV.error || null,
-        marks: CMPV.marks.map((m) => ({ ...m })), seats: CMPV.seats.map((m) => ({ ...m })), undrawn: CMPV.undrawn, cam: CMPV.cam, focus: CMPV.focus, foc: CMPV.foc,
+        marks: CMPV.marks.map((m) => ({ ...m })), seats: CMPV.seats.map((m) => ({ ...m })), undrawn: CMPV.undrawn, cam: CMPV.cam, plan: CMPV.plan, foc: CMPV.foc,
+        seq: CMPV.seq, synced: CMPV.synced, hand: camHand,
         noShape: CMPV.R.noShape.map((c) => c.target_id), noShapeLater: CMPV.R.noShapeLater.map((c) => c.target_id),
         orphans: CMPV.R.orphans.map((n) => n.id), lost: CMPV.lost.map((c) => c.target_id),
         folded: CMPV.lost.filter((c) => c.folded).map((c) => c.target_id),

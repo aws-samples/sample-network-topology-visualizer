@@ -176,3 +176,174 @@ def test_content_digest_changes_when_the_network_changes():
         json.loads(run())["run"]["content_digest"]
         != json.loads(run(vpcs=changed))["run"]["content_digest"]
     )
+
+
+# ─────────────────────────────────────────────── 관측 쪽 — 사용량을 켠 `observe`(계획 §12 ①② · E18 · 관측 1.19.0)
+# 🔴 관측 문서는 `run.observed_at` 하나만 시계에 기댄다(불변식 ②) — 같은 관측 시각 · 같은 구조 · 같은 직전 문서 · 같은 지표 응답이면
+#    바이트가 같다. 사용량의 계획(단계 · 긴 칸 조각 · 한도 차례)도 이 입력만의 함수다(ADR 0011 D8 — 시계를 보지 않는다).
+#    마감(끊긴 자리 k · PR-4)은 아직 없다 — 마감을 주지 않는 실행이 곧 「끊기지 않는 실행」이다.
+
+UTIL_AT = ("2026-10-04T12:00:30Z", "2026-10-04T12:05:30Z")
+
+
+def _two_cycles(workdir, topology=None) -> bytes:
+    """처음 켠 주기 → 다음 주기(직전 문서 = 앞 주기 산출물). 둘째 주기의 바이트 — 이월 · 조각 · 한도 차례가 다 선다."""
+    import util_world
+
+    rc, first = util_world.observe(workdir, UTIL_AT[0], topology=topology)
+    assert rc == 0
+    rc, second = util_world.observe(workdir, UTIL_AT[1], previous=first)
+    assert rc == 0
+    return second.read_bytes()
+
+
+def test_observe_with_utilization_is_byte_identical_twice(tmp_path):
+    """① 사용량 켬 `observe` 두 번(같은 입력) = 같은 바이트 — 그리고 그 문서에 계획이 실제로 실렸다(빈 사용량이면 미측정)."""
+    one = _two_cycles(tmp_path / "a")
+    two = _two_cycles(tmp_path / "b")
+    assert one == two
+    doc = json.loads(one)
+    assert doc["utilization_plan"]["level"] == "normal"
+    kinds = {
+        key
+        for i in doc["utilization"]
+        for m in i["measures"]
+        for w in m.get("windows", [])
+        for key in ("pending", "computed_at")
+        if key in w
+    }
+    assert kinds == {"pending", "computed_at"}, (
+        "전제: 계산된 창과 계산 중 창이 둘 다 있다"
+    )
+
+
+def test_observe_with_utilization_does_not_depend_on_node_order(tmp_path):
+    """② 구조 문서의 노드 순서를 뒤집어도 같은 바이트(계획 · 조각 · 한도 순서가 입력 순서에 기대지 않는다)."""
+    import util_world
+
+    topology = util_world.structure()
+    flipped = {**topology, "nodes": list(reversed(topology["nodes"]))}
+    assert _two_cycles(tmp_path / "a", topology) == _two_cycles(tmp_path / "b", flipped)
+
+
+def test_observe_with_utilization_is_byte_identical_across_hash_seeds(tmp_path):
+    """E18 — **프로세스를 갈라** 잰다(독립 검토): `PYTHONHASHSEED` 가 다른 하위 프로세스 둘의 바이트가 같다.
+
+    한 프로세스 안에서 두 번 돌리면 문자열 해시 순서에 기대는 누수(집합을 그대로 돌며 산출물을 만드는 코드)를 원리적으로 못 잡는다 —
+    문자열 해시가 프로세스마다 다르기 때문이다. 앞 주기는 이 프로세스에서 · 둘째 주기를 씨앗 0 · 1 로 따로 돌린다.
+    """
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    import util_world
+
+    rc, first = util_world.observe(tmp_path / "base", UTIL_AT[0])
+    assert rc == 0
+    script = Path(util_world.__file__)
+    probe = "print(hash('nettopo-utilization'))"
+    outs: list[bytes] = []
+    hashes: list[str] = []
+    for seed in ("0", "1"):
+        env = {**os.environ, "PYTHONHASHSEED": seed, "PYTHONDONTWRITEBYTECODE": "1"}
+        hashes.append(
+            subprocess.run(
+                [sys.executable, "-c", probe],
+                env=env,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+        )
+        work = tmp_path / f"seed{seed}"
+        done = subprocess.run(
+            [sys.executable, str(script), str(work), UTIL_AT[1], str(first)],
+            env=env,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        assert done.returncode == 0, done.stderr[-2000:]
+        outs.append(Path(done.stdout.strip().splitlines()[-1]).read_bytes())
+    assert hashes[0] != hashes[1], "전제: 두 프로세스의 문자열 해시가 실제로 다르다"
+    assert outs[0] == outs[1]
+    assert json.loads(outs[0])["utilization_plan"], "전제: 사용량을 켠 문서다"
+
+
+def test_carrying_across_a_break_is_byte_identical_across_hash_seeds(tmp_path):
+    """D13 · E18 — 다시 켠 첫 주기(직전 문서 = 사용량 끈 문서 · `--utilization-previous` = 사용량을 실은 마지막 문서)를 씨앗 0 · 1 하위 프로세스로
+    돌려도 바이트가 같고, 이 프로세스에서 돈 바이트와도 같다(같은 입력 → 같은 바이트 · 고르는 규칙은 문서의 관측 시각만 본다)."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    import util_world
+
+    work = tmp_path / "base"
+    rc, on = util_world.observe(work, UTIL_AT[0])
+    assert rc == 0
+    rc, kept = util_world.observe(work, UTIL_AT[1], previous=on)
+    assert rc == 0
+    rc, off = util_world.observe(
+        work, "2026-10-04T12:10:30Z", previous=kept, utilization=False
+    )
+    assert rc == 0
+    back = "2026-10-04T18:05:30Z"
+    extra = ("--utilization-previous", str(kept))
+    rc, mine = util_world.observe(tmp_path / "mine", back, previous=off, extra=extra)
+    assert rc == 0
+    script = Path(util_world.__file__)
+    outs: list[bytes] = []
+    for seed in ("0", "1"):
+        env = {**os.environ, "PYTHONHASHSEED": seed, "PYTHONDONTWRITEBYTECODE": "1"}
+        done = subprocess.run(
+            [sys.executable, str(script), str(tmp_path / f"s{seed}"), back, str(off)]
+            + ["--", *extra],
+            env=env,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        assert done.returncode == 0, done.stderr[-2000:]
+        outs.append(Path(done.stdout.strip().splitlines()[-1]).read_bytes())
+    assert outs[0] == outs[1] == mine.read_bytes()
+    doc = json.loads(outs[0])
+    carried = [
+        w
+        for i in doc["utilization"]
+        for m in i["measures"]
+        for w in m.get("windows", [])
+        if w["minutes"] >= 10080 and w.get("computed_at") == UTIL_AT[0]
+    ]
+    assert carried, "전제: 사본에서 이어받은 긴 칸이 있다(처음 켠 주기의 조각)"
+
+
+def test_the_cycle_plan_holds_no_sets():
+    """E18 — 계획(`CyclePlan`)에 집합 필드가 없다: 정렬된 튜플만 돈다(집합을 그대로 돌며 단위 · 조각을 만들면 해시 씨앗에 기댄다)."""
+    from dataclasses import fields
+
+    import util_world
+
+    from nettopo.utilization import plan_counts, plan_cycle, plan_rates
+
+    topology = util_world.structure()
+    plan = plan_cycle(
+        plan_rates(topology),
+        plan_counts(topology, None),
+        None,
+        UTIL_AT[0],
+        monitor_s=60.0,
+    )
+
+    def no_sets(value) -> bool:
+        if isinstance(value, (set, frozenset, dict)):
+            return False
+        if isinstance(value, tuple):
+            return all(no_sets(v) for v in value)
+        return True
+
+    for f in fields(plan):
+        assert no_sets(getattr(plan, f.name)), f.name
+    assert plan.included and plan.long_slice and plan.units and plan.quota_read

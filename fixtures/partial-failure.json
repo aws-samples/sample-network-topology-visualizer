@@ -114,6 +114,25 @@
       ]
     },
     {
+      "id": "transit_gateway_attachment/111122223333/us-east-1/tgw-attach-0aaa1111bbbb8888",
+      "type": "transit_gateway_attachment",
+      "account_id": "111122223333",
+      "region": "us-east-1",
+      "native_id": "tgw-attach-0aaa1111bbbb8888",
+      "arn": null,
+      "name": null,
+      "parent_id": "region/111122223333/us-east-1",
+      "partial": false,
+      "attributes": {
+        "resource_id": "vpc-0aaa1111bbbb2222",
+        "resource_owner_id": "111122223333",
+        "resource_type": "vpc",
+        "state": "available",
+        "transit_gateway_id": "tgw-0aaa1111bbbb7777",
+        "transit_gateway_owner_id": "111122223333"
+      }
+    },
+    {
       "id": "vpc/111122223333/us-east-1/vpc-0aaa1111bbbb2222",
       "type": "vpc",
       "account_id": "111122223333",
@@ -131,20 +150,22 @@
   ],
   "edges": [
     {
-      "id": "attachment|transit_gateway/111122223333/us-east-1/tgw-0aaa1111bbbb7777|vpc/111122223333/us-east-1/vpc-0aaa1111bbbb2222",
+      "id": "attachment|transit_gateway_attachment/111122223333/us-east-1/tgw-attach-0aaa1111bbbb8888|transit_gateway/111122223333/us-east-1/tgw-0aaa1111bbbb7777",
       "type": "attachment",
-      "source": "transit_gateway/111122223333/us-east-1/tgw-0aaa1111bbbb7777",
-      "target": "vpc/111122223333/us-east-1/vpc-0aaa1111bbbb2222",
-      "directed": true,
+      "source": "transit_gateway_attachment/111122223333/us-east-1/tgw-attach-0aaa1111bbbb8888",
+      "target": "transit_gateway/111122223333/us-east-1/tgw-0aaa1111bbbb7777",
+      "directed": false,
       "attributes": { "state": "available" },
-      "partial": true,
-      "partial_reasons": [
-        {
-          "code": "pagination_truncated",
-          "api": "ec2:DescribeTransitGatewayAttachments",
-          "message": "attachment set may be missing entries"
-        }
-      ]
+      "partial": false
+    },
+    {
+      "id": "attachment|transit_gateway_attachment/111122223333/us-east-1/tgw-attach-0aaa1111bbbb8888|vpc/111122223333/us-east-1/vpc-0aaa1111bbbb2222",
+      "type": "attachment",
+      "source": "transit_gateway_attachment/111122223333/us-east-1/tgw-attach-0aaa1111bbbb8888",
+      "target": "vpc/111122223333/us-east-1/vpc-0aaa1111bbbb2222",
+      "directed": false,
+      "attributes": { "state": "available" },
+      "partial": false
     },
     {
       "id": "security_group_reference|security_group/111122223333/us-east-1/sg-0aaa1111bbbb9999|security_group/111122223333/us-east-1/sg-0aaa1111bbbb1010|ingress",

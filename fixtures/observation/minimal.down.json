@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.18.0",
+  "schema_version": "1.19.0",
   "run": {
     "observed_at": "2026-01-02T03:19:05Z",
     "tool_version": "0.0.0+fixture",

@@ -1181,7 +1181,7 @@ def test_a_denied_account_name_is_a_masked_warning_not_a_failure(
     captured = capsys.readouterr()
     assert ACCOUNT not in captured.out + captured.err, "계정ID 가 그대로 찍혔다"
     assert (
-        f"⚠ 계정 이름 {ACCOUNT[:3]}…{ACCOUNT[-3:]} = access_denied"
+        f"⚠ 계정 이름 {ACCOUNT[:4]}…{ACCOUNT[-4:]} = access_denied"
         " (account:GetAccountInformation)" in captured.err
     )
     assert "계정 이름 0/1개 읽음" in captured.out

@@ -640,8 +640,8 @@
   if (wAtt) wAtt.attrs = { ...wAtt.attrs, obs_edges: [OBS_W_ATT] }
   // 🔵 **등급 B(연역)** — 지표를 «다른 자원에서» 재고 「이 구간을 지나야만 그 값이 나온다」로 판정한
   //    행. 엔진은 어태치먼트 지표 **한 벌**로 두 구간을 판정하고 둘째(어태치먼트↔VPC)에만
-  //    `evidence.observed_on` 을 적는다(`engine/src/nettopo/metrics.py:819`·`:903`) — 그래서 이
-  //    키의 **존재**가 곧 B 다(`observe.py:319`: 같으면 아예 안 적는다).
+  //    `evidence.observed_on` 을 적는다(`engine/src/nettopo/metrics.py:1374`·`:1380-1391`) — 그래서 이
+  //    키의 **존재**가 곧 B 다(`observe.py:969`: 같으면 아예 안 적는다).
   // 🔴 `wAtt` 와 **다른 상자 쌍**이어야 한다(위 `:622` 와 같은 함정) — 같은 쌍이면 두 행이 한 선에
   //    앉고 상태 랭크가 센 쪽만 남아 B 가 사라진다. 이 행이 없으면 「B 를 A 로 말하지 않는다」는
   //    어서션은 실패할 수 없다(A 만 있는 화면에서 그 분기는 밟히지 않는다).
@@ -655,7 +655,7 @@
   const OBS_W_DEDUCE = wAtt2 ? engineEid('attachment', wAtt2) : null
   if (wAtt2) wAtt2.attrs = { ...wAtt2.attrs, obs_edges: [OBS_W_DEDUCE] }
   // 🔵 **등급 C(경로 성립)** — 흐름을 재지는 못했고 흐를 수 있는 조건 8개를 **전부 읽어 전부 충족**
-  //    했다(ADR 0008 D5). 계약 키는 엣지 행의 `path_ok`(`true` 만 허용 · `observation.schema.json:262`).
+  //    했다(ADR 0008 D5). 계약 키는 엣지 행의 `path_ok`(`true` 만 허용 · `observation.schema.json:274`).
   // 🔴 종단이 `live` 가 **아닌** 흐름선을 고른다 — 「양 끝만 흐른다」 절과 섞이면 한 선이 두 이유를
   //    동시에 달아 어느 절이 그 선을 세는지 사람이 못 가른다.
   // 🔴 **엔진은 지금 이 키를 한 번도 쓰지 않는다**(실측 2026-09-26: `path_ok` 는 스키마에만 있다) →

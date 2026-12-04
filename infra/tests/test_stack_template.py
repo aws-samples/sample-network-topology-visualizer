@@ -663,25 +663,35 @@ def test_observer_cannot_write_its_own_switch_or_the_page() -> None:
     """If the observation function could write the control key, it could switch
     itself on, and the server-side "off by default" would be gone.
 
-    When signing moved into the 5-minute tier, adding one more PutObject line to
-    the observation role was the easiest path available; this test is what closes
-    it. Signing is done by a separate role (`SignerRole`).
+    When signing moved into the 5-minute tier (decision 2026-09-27), adding one more
+    PutObject line to the observation role was the easiest path available; this
+    test is what closes it. Signing is done by a separate role (`SignerRole`).
+    2026-12-02 (ADR 0011 D13): one more key was added, the utilization carry-over
+    copy. It is not a wake key and the page does not read it (no wildcard).
     """
     writes = _write_resources(_resource(STACK_A.read_text(), "StateRole"))
-    assert writes == {"snapshots/state/*", "state-latest.json"}, writes
+    assert writes == {
+        "snapshots/state/*",
+        "state-latest.json",
+        "state-utilization-latest.json",
+    }, writes
 
 
 def test_observer_reads_exactly_its_four_named_inputs() -> None:
     """The observation role reads four named keys plus one archive prefix for
     structures, and opens no other past snapshot.
 
-    When recording what a deleted resource looked like began to need the older
-    structure, the structure tier started keeping one copy aside
-    (`structure-previous.json`). Later, because the copy is itself a different
-    structure once the structure changed more than once while monitoring was off,
-    a read of `snapshots/structure/*` was added for exactly that prefix. The state
-    archive (`snapshots/state/*`), the whole bucket (`*`) and `index.html` are
-    still not readable, and this test is what keeps them that way.
+    When recording what a deleted resource looked like (`change.was`) began to need
+    the older structure, the structure tier started keeping one copy aside
+    (`structure-previous.json`). Later (2026-10-17, QA B round 2 N-05), because the
+    copy is itself a different structure once the structure changed more than once
+    while monitoring was off, a read of `snapshots/structure/*` was added for
+    exactly that prefix. The state archive (`snapshots/state/*`), the whole bucket
+    (`*`) and `index.html` are still not readable, and this test is what keeps them
+    that way.
+    2026-12-02 (ADR 0011 D13): one more key, the utilization carry-over copy
+    (`state-utilization-latest.json`), kept so the state archive never has to be
+    searched.
     """
     role = _resource(STACK_A.read_text(), "StateRole")
     statement = _statement(role, "ReadInputs")
@@ -691,6 +701,7 @@ def test_observer_reads_exactly_its_four_named_inputs() -> None:
         "structure-latest.json",
         "structure-previous.json",
         "state-latest.json",
+        "state-utilization-latest.json",
         "snapshots/structure/*",
     }, reads
     # The structure tier writes the copy before overwriting the pointer; the
@@ -1214,6 +1225,62 @@ def test_state_function_gets_the_same_switch_the_policies_use() -> None:
     )
 
 
+# ── State function memory and install values (plan
+#    docs/plans/utilization-budget-plan.md §8, H8, H10, user decision §19-3) ──────────
+
+
+def _number_parameter(name: str) -> dict[str, int]:
+    block = _parameter(STACK_A.read_text(), name)
+    assert "Type: Number" in block, f"{name} 이 숫자 파라미터가 아니다"
+    found = dict(re.findall(r"^    (Default|MinValue|MaxValue): (\d+)$", block, re.M))
+    assert set(found) == {"Default", "MinValue", "MaxValue"}, (name, block)
+    return {k: int(v) for k, v in found.items()}
+
+
+def test_state_memory_defaults_to_2048_within_512_to_4096() -> None:
+    """H8: a new install's state function gets 2048 MB. The range is unchanged.
+
+    User decision 2026-12-04 (reverting the 1024 of 12-03): at size L (about 4,000
+    resources) with 1 GB, the peak memory Lambda measured was 93.4% (956 MB) over
+    4 hours and 42 cycles, with zero timeouts. The cost difference of 2 GB is about
+    $0.017 per hour that monitoring is on.
+
+    What breaks on screen if this fails: at 1024 MB a large customer's new install
+    runs 70 MB short of the limit from day one, and in a cycle that runs out of
+    memory the monitoring screen freezes for those 5 minutes. A narrower range would
+    reject updates that keep a value the customer already chose.
+    """
+    memory = _number_parameter("StateMemoryMb")
+    assert memory == {"Default": 2048, "MinValue": 512, "MaxValue": 4096}, memory
+
+
+def test_state_function_gets_its_own_timeout_and_memory_as_install_values() -> None:
+    """H10: the function also receives, as environment variables, exactly the
+    parameters that set its real timeout and memory (budget = install values,
+    ADR 0011 D8).
+
+    What breaks on screen if this fails: a 1024 MB install plans a budget sized for
+    2048 MB and is cut off at the deadline every cycle ("out of time" flickers), or
+    the memory value lands where the timeout belongs and the budget gets a
+    nonsense size.
+    """
+    fn = _resource(STACK_A.read_text(), "StateFunction")
+    timeout = re.search(r"^      Timeout: !Ref (\w+)$", fn, re.M)
+    memory = re.search(r"^      MemorySize: !Ref (\w+)$", fn, re.M)
+    assert timeout and memory, (
+        "상태 함수의 Timeout·MemorySize 가 파라미터를 가리키지 않는다"
+    )
+    env = dict(re.findall(r"^          (STATE_[A-Z_]+): !Ref (\w+)$", fn, re.M))
+    assert env == {
+        "STATE_TIMEOUT_SECONDS": timeout.group(1),
+        "STATE_MEMORY_MB": memory.group(1),
+    }, env
+    assert (timeout.group(1), memory.group(1)) == (
+        "StateTimeoutSeconds",
+        "StateMemoryMb",
+    )
+
+
 # The largest template CloudFormation accepts inline as `TemplateBody`. Anything
 # bigger has to be uploaded to S3 and passed by URL.
 _TEMPLATE_BODY_LIMIT = 51_200
@@ -1231,6 +1298,9 @@ _DEPLOY_DOCS = [INFRA / "README.md", *_INSTALL_GUIDES]
 # There is one English Stack A template. It currently fits inline, so it is
 # uploaded without `--s3-bucket`; should it exceed the limit again, this test is
 # what forces the documented commands to go through S3.
+# Note: while the template fits, the size branch is dormant. Two breaks switch the
+# size condition on to measure it (#131); if you change the size-condition line,
+# change those break anchors with it.
 _STACK_A_TEMPLATES = ("infra/stack-a-collector.yaml",)
 
 

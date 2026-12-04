@@ -8,7 +8,7 @@ NetworkTopology collects the network configuration of multiple AWS accounts and 
 
 ![Example screen](docs/demo/scenario-finance-overview.png)
 
-> The diagram's on-screen text is in Korean. English covers the CloudFormation templates and this documentation.
+> The diagram's on-screen text switches between Korean and English with **KO | EN** at the end of the top bar. The CloudFormation templates and this documentation are in English; `deploy.sh` messages and the collector log are in Korean.
 
 ---
 
@@ -31,6 +31,7 @@ The monitoring account is where the collector runs. Source accounts are the acco
 | **Network diagram** | Nested as account > Region > VPC > AZ > subnet, with Transit Gateway, peering, VPN, and Direct Connect connections drawn as lines. When there are many resources of one type, they fold into a single "<type> ×N" icon — click it for the list, then click an entry for that resource. Refreshed hourly | Stack A |
 | **Multi-account, multi-Region** | One read-only role per source account brings it into the same diagram. Source accounts are discovered from the monitoring account's Transit Gateway attachments or listed explicitly | Stack B |
 | **Visible gaps** | Areas that could not be read are never drawn silently empty. A banner at the top of the screen names the account, Region, and resource types that were missed, together with what to do about it | Built in |
+| **Language, theme, and time zone** | Switch the on-screen text between Korean and English (**KO \| EN**), choose a dark or light screen (exported SVG and PNG follow your choice), and read times in your own time zone | Built in |
 | **Live monitoring** (optional) | Collect resource state every 5 minutes by default, with optional traffic monitoring through CloudWatch metrics | One Stack A parameter |
 | **Viewing link** (optional) | People without an AWS account open the diagram with a single signed URL | Stack C |
 
@@ -50,11 +51,11 @@ Monitoring provides two options.
 | **Display** | Normal/abnormal resource and connection state, with abnormal borders | State overlays, green flow lines, and verdict badges for segments with evidence |
 | **Examples** | Identify stopped EC2 instances, VPN tunnels that are DOWN, or unhealthy LB targets | Check traffic forwarded through a TGW attachment and packet drops |
 
-The current diagram labels these modes 「구조 조회만」 (resource state monitoring) and 「지표까지」 (state and traffic monitoring).
+The diagram labels these modes "Configuration queries only" (「구조 조회만」 on the Korean screen; resource state monitoring) and "With metrics" (「지표까지」; state and traffic monitoring).
 
 ### Utilization Queries
 
-Utilization displays resource usage and usage relative to a limit. Enabling utilization with resource state monitoring still queries CloudWatch metrics and service quotas. Utilization values are displayed separately from resource state and traffic flow verdicts.
+Utilization displays resource usage and usage relative to a limit. Enabling utilization with resource state monitoring still queries CloudWatch metrics and service quotas. Utilization values are displayed separately from resource state and traffic flow verdicts. The 1-week, 1-month, and 3-month values are calculated in parts and show "Computing" until they are filled in, usually within about an hour after you first turn utilization on. If you turn utilization off and on again within 24 hours, the previous values reappear right away with their age.
 
 ## Prerequisites
 
@@ -147,7 +148,7 @@ Charges are billed to the AWS account that owns the resource or, for API request
 | Item | What the cost depends on | Approximate monthly cost | Billed to |
 |---|---|---|---|
 | CodeBuild collection (`BUILD_GENERAL1_SMALL`, once an hour by default) | price per build minute × minutes per build × 720 builds a month. At $0.005 per minute (us-east-1 and ap-northeast-2, AWS price list of 2026-09-11) and the usual 2 to 5 minutes per build: $0.005 × 2 × 720 = $7.20 to $0.005 × 5 × 720 = $18 | About $7 to $18 | Monitoring account |
-| Lambda (live monitoring, if enabled): two functions, state observation (1,024 MB, arm64) and page signing (256 MB, arm64), each every 5 minutes and also on events | invocations × run time × memory | Depends on run time | Monitoring account |
+| Lambda (live monitoring, if enabled): two functions, state observation (2,048 MB, arm64) and page signing (256 MB, arm64), each every 5 minutes and also on events | invocations × run time × memory | Depends on run time | Monitoring account |
 | S3 storage and requests | Grows over time: every build adds a snapshot, and the artifact bucket keeps previous versions (only previous versions of `index.html` and `unsigned/` expire, after 1 day). A package bucket created by `deploy.sh` also keeps previous versions | Grows with history | Monitoring account |
 | CloudWatch Logs | Three log groups (collector, state, signer), kept 30 days by default (`LogRetentionDays`) | Per GB ingested and stored | Monitoring account |
 | SQS dead-letter queue (live monitoring) | Holds only failed state runs; normally empty | About $0 | Monitoring account |
@@ -164,7 +165,7 @@ Almost all of it is CodeBuild run time. Each extra minute per build (more accoun
 | `aws codebuild start-build --project-name nettopo-collector-collector --profile "$PROFILE" --region "$REGION"` | Run one collection |
 | `aws codebuild batch-get-builds --ids <build ID> --query "builds[0].buildStatus" --output text --profile "$PROFILE" --region "$REGION"` | Check collection status (`SUCCEEDED` means done) |
 | `aws s3 cp "s3://$ARTIFACT_BUCKET/index.html" out/index.html --profile "$PROFILE" --region "$REGION"` | Download the latest diagram |
-| `./deploy.sh --profile "$PROFILE" --region "$REGION"` (with the options of the first installation) | Deploy a new version. To do it yourself, rerun the zip build and `aws s3 cp` of Quick Start step 1 and step 2 (skip the two bucket creation commands). Parameters you do not pass are kept. This version also requires a Stack B update in source accounts ([Updating](docs/install-guide.en.md#updating)) |
+| `./deploy.sh --profile "$PROFILE" --region "$REGION"` (with the options of the first installation) | Deploy a new version. To do it yourself, rerun the zip build and `aws s3 cp` of Quick Start step 1 and step 2 (skip the two bucket creation commands). Parameters you do not pass are kept. Source accounts whose Stack B is from v1.0.0 or later need no Stack B update ([Updating](docs/install-guide.en.md#updating)) |
 | `./deploy.sh --profile "$PROFILE" --region "$REGION" --collect` | Collect once and download `out/index.html` (waits until done) |
 | `infra/issue-viewer-link.sh --stack nettopo-viewer --key out/viewer-k1.pem --days 30 --profile "$PROFILE" --region "$REGION"` | Issue a viewing link (Stack C) |
 | `aws cloudformation delete-stack --stack-name nettopo-collector --profile "$PROFILE" --region "$REGION"` | Delete Stack A. The artifact bucket is retained; follow the [Cleanup section](docs/install-guide.en.md#cleanup) |
@@ -173,7 +174,7 @@ Almost all of it is CodeBuild run time. Each extra minute per build (more accoun
 
 See [SECURITY.md](SECURITY.md) for how to report a security issue and for a summary of the security design.
 
-The diagram HTML contains AWS account IDs, CIDR blocks, public IP addresses, and resource tags from your environment. Do not put it in a public location (for example a public S3 bucket, a public repository, or a public web page). Share it only through the signed links described in the [deployment guide](docs/install-guide.en.md).
+Account IDs of accounts outside the collection scope are shown only as their first four and last four digits, and people's role session names are removed from error messages. The diagram HTML still contains AWS account IDs, CIDR blocks, public IP addresses, and resource tags from your environment. Do not put it in a public location (for example a public S3 bucket, a public repository, or a public web page). Share it only through the signed links described in the [deployment guide](docs/install-guide.en.md).
 
 Optional hardening, off by default: an external ID and an AWS Organizations condition on the source account role, and narrowing the bucket CORS rule and CloudFront read access to your Stack C distribution. See [Optional hardening](docs/install-guide.en.md#optional-hardening).
 

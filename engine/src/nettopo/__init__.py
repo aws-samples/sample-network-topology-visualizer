@@ -1,4 +1,8 @@
-"""Define the version of the read-only AWS network collector package."""
+"""Define the version of the read-only AWS network collector package.
+
+The engine does not know about the renderer (invariant 3). The only contract
+between them is schema/topology.schema.json.
+"""
 
 from __future__ import annotations
 

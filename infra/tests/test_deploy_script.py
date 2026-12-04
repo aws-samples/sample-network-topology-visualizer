@@ -301,6 +301,15 @@ elif svc == "cloudformation" and op == "deploy":
             del st["outputs"]["DistributionId"]
     st["status"] = "UPDATE_COMPLETE" if st["status"] != "REVIEW_IN_PROGRESS" else "CREATE_COMPLETE"
     st["params"] = merged
+    # Parameter defaults of the template now standing, read from the real template
+    # file (for tests that check what a new install gets).
+    st["defaults"], cur = {}, None
+    tpl = open(opt("--template-file")).read()
+    for line in tpl.split("\nParameters:\n", 1)[-1].split("\nConditions:\n", 1)[0].splitlines():
+        if line.startswith("  ") and not line.startswith("   ") and line.rstrip().endswith(":"):
+            cur = line.strip()[:-1]
+        elif cur and line.startswith("    Default: "):
+            st["defaults"][cur] = line.split(": ", 1)[1].strip().strip('"')
     if name == "nettopo-collector":
         st["outputs"] = {"ArtifactBucketName": "art-bucket", "ProjectName": "nettopo-collector-collector"}
         if st["params"].get("StateLambdaSourceKey"):
@@ -325,7 +334,35 @@ elif svc == "s3api" and op == "get-bucket-location":
 elif svc == "s3api" and op == "put-object":
     print('"etag"')
 elif svc == "s3api" and op == "head-object":
-    print("2026-10-21T05:00:00+00:00")
+    # Model of the two keys in the artifact bucket (published by the signer function, signer.py): `unsigned` = the build
+    #   source · `index` = the versions the signer published. `index` is a list of versions; each look at index.html moves
+    #   to the next one (it stays on the last) — a model of the signer publishing again as time passes.
+    #   Version = {"src": the recorded source ETag (metadata unsigned-etag), "lm": LastModified}.
+    key, q = opt("--key"), opt("--query", "")
+    unsigned = state.get("unsigned", {"etag": "e1", "lm": "2026-10-21T05:00:00+00:00"})
+    pages = state.get("index", [{"src": "e1", "lm": "2026-10-21T05:00:00+00:00"}])
+    if key == "index.html":
+        obj = pages[0]
+        if len(pages) > 1:
+            state["index"] = pages[1:]; save()
+        meta = {"unsigned-etag": obj["src"]} if obj.get("src") is not None else {}
+    else:
+        obj, meta = unsigned, {}
+    if q == "ETag":
+        print(f'"{obj.get("etag", "x")}"')
+    elif q.startswith("Metadata"):
+        print(meta.get("unsigned-etag", "None"))
+    else:
+        print(obj["lm"])
+elif svc == "s3api" and op == "get-object":
+    # Returns the metadata of the very object that was downloaded. `get_srcs` = the version changed between the check
+    #   and the download (used one at a time, from the front).
+    pages = state.get("index", [{"src": "e1", "lm": "2026-10-21T05:00:00+00:00"}])
+    src = pages[0].get("src")
+    if state.get("get_srcs"):
+        src = state["get_srcs"].pop(0); save()
+    open(argv[argv.index("--key") + 2], "w").write(f"<html>diagram {src}</html>")
+    print("None" if src is None else src)
 elif svc == "s3api" and op == "list-object-versions":
     b = buckets.setdefault(opt("--bucket"), {"lists": 0})
     b["lists"] = b.get("lists", 0) + 1; save()
@@ -663,7 +700,7 @@ def test_rerun_keeps_bucket_and_repasses_existing_tags(tmp_path: Path) -> None:
     assert not any(op.startswith("s3api create-bucket") for op in fake.ops())
     deploy = next(c for c in fake.calls() if c[:2] == ["cloudformation", "deploy"])
     assert deploy[deploy.index("--tags") + 1] == "Owner=net team"
-    assert not any(a.startswith("TargetRegions=") for a in deploy)  # 이전 값 유지
+    assert not any(a.startswith("TargetRegions=") for a in deploy)  # value kept
     _assert_profile_region_on_every_call(fake)
 
 
@@ -1487,6 +1524,117 @@ def test_download_without_stack_a_points_to_the_install_row(tmp_path: Path) -> N
     assert not [op for op in fake.ops() if op.startswith("s3 ")]
 
 
+# ── Download from an install where the signer function publishes — fetch "the version published from the current
+#    source", not "a newer version" (measured on a real deployment, 2026-12-04) ──
+# If a 5-minute run reads the old source, the build then uploads a new source, and that run writes index.html late,
+# index.html is newer by LastModified but its content is the previous version. The check uses the metadata
+# unsigned-etag that the signer function records (signer.py:244).
+_NEW_SRC = {"etag": "new-etag", "lm": "2026-12-04T05:00:00+00:00"}
+# An old version written 5 seconds after the source
+_STALE_BUT_NEWER = {"src": "old-etag", "lm": "2026-12-04T05:00:05+00:00"}
+_FRESH = {"src": "new-etag", "lm": "2026-12-04T05:00:09+00:00"}
+
+
+def _monitored(**s3: object) -> dict:
+    state = _installed()
+    state["stacks"]["nettopo-collector"]["outputs"]["SignerFunctionName"] = (
+        "nettopo-collector-signer"
+    )
+    state.update(s3)
+    return state
+
+
+def _index_heads(fake: Fake) -> int:
+    return sum(
+        1 for c in fake.calls()
+        if c[:2] == ["s3api", "head-object"] and c[c.index("--key") + 1] == "index.html"
+        and c[c.index("--query") + 1].startswith("Metadata")
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("action", ["--collect", "--download"])
+def test_a_page_newer_by_time_but_from_the_old_source_is_never_downloaded(
+    tmp_path: Path, action: str
+) -> None:
+    fake = Fake(tmp_path, _monitored(unsigned=_NEW_SRC, index=[_STALE_BUT_NEWER]))
+    proc = fake.run(*_base(), action)
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert (
+        "페이지 게시 대기 실패: 서명 함수가 index.html 을 아직 게시하지 않았습니다"
+        in proc.stderr
+    )
+    assert "잠시 뒤 --download 로 다시 받아 주세요" in proc.stderr
+    assert "3단계 페이지 게시 대기 시간 초과」 행" in proc.stderr
+    ops = fake.ops()
+    assert "s3api get-object" not in ops and "s3 cp" not in ops, ops
+    # The wait budget is unchanged (20 tries + the first one).
+    assert _index_heads(fake) == 21
+    assert not (fake.out / "index.html").exists()
+    _assert_profile_region_on_every_call(fake)
+
+
+@pytest.mark.parametrize("action", ["--collect", "--download"])
+def test_the_wait_ends_when_the_page_records_the_current_source(
+    tmp_path: Path, action: str
+) -> None:
+    pages = [_STALE_BUT_NEWER, _STALE_BUT_NEWER, _STALE_BUT_NEWER, _FRESH]
+    fake = Fake(tmp_path, _monitored(unsigned=_NEW_SRC, index=pages))
+    proc = fake.run(*_base(), action)
+    assert proc.returncode == 0, proc.stderr
+    assert (fake.out / "index.html").read_text() == "<html>diagram new-etag</html>"
+    assert [op for op in fake.ops() if op == "s3api get-object"] == ["s3api get-object"]
+    assert "s3 cp" not in fake.ops()
+    assert _index_heads(fake) >= 2
+    _assert_profile_region_on_every_call(fake)
+
+
+def test_a_page_swapped_between_the_check_and_the_download_is_fetched_again(
+    tmp_path: Path,
+) -> None:
+    """If the downloaded object's source differs from the current source (the version changed between the
+    check and the download), discard it and wait for publication again."""
+    fake = Fake(tmp_path, _monitored(unsigned=_NEW_SRC, index=[_FRESH], get_srcs=["old-etag"]))  # fmt: skip
+    proc = fake.run(*_base(), "--collect")
+    assert proc.returncode == 0, proc.stderr
+    assert "게시를 다시 기다립니다(1/3)" in proc.stdout
+    assert (fake.out / "index.html").read_text() == "<html>diagram new-etag</html>"
+    assert [op for op in fake.ops() if op == "s3api get-object"] == [
+        "s3api get-object"
+    ] * 2
+    assert not list(fake.out.glob(".index.html.part*"))
+
+
+def test_a_page_that_never_matches_after_download_fails_with_a_retry_hint(
+    tmp_path: Path,
+) -> None:
+    fake = Fake(tmp_path, _monitored(unsigned=_NEW_SRC, index=[_FRESH], get_srcs=["old-etag"] * 5))  # fmt: skip
+    proc = fake.run(*_base(), "--collect")
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert (
+        "다이어그램 확인 실패: 받은 화면이 지금 빌드 원본과 다른 판입니다"
+        in proc.stderr
+    )
+    assert "잠시 뒤 --download 로 다시 받아 주세요" in proc.stderr
+    assert [op for op in fake.ops() if op == "s3api get-object"] == [
+        "s3api get-object"
+    ] * 3
+    assert not (fake.out / "index.html").exists()
+    assert not list(fake.out.glob(".index.html.part*"))
+
+
+def test_without_the_signer_the_download_path_is_unchanged(tmp_path: Path) -> None:
+    """An install without monitoring (no signer function) has the build write index.html directly — download
+    it as is, without waiting."""
+    fake = Fake(
+        tmp_path, {**_installed(), "unsigned": _NEW_SRC, "index": [_STALE_BUT_NEWER]}
+    )
+    proc = fake.run(*_base(), "--collect")
+    assert proc.returncode == 0, proc.stderr
+    ops = fake.ops()
+    assert "s3 cp" in ops and "s3api get-object" not in ops, ops
+    assert _index_heads(fake) == 0
+
+
 @pytest.mark.skipif(shutil.which("openssl") is None, reason="openssl is not available")
 def test_cloudshell_viewer_issues_a_link_without_a_profile(tmp_path: Path) -> None:
     """`--viewer` in CloudShell: the link-issuing helper (issue-viewer-link.sh)
@@ -1722,3 +1870,82 @@ def test_narrow_viewer_stops_when_stack_c_has_no_distribution_id(
         "updated Stack A with empty values"
     )
     assert "index.html?Expires=" not in proc.stdout
+
+
+# ── State function memory 2048 MB (plan docs/plans/utilization-budget-plan.md §8, H9,
+#    user decision §19-3, 2026-11-30, 2026-12-03 and 2026-12-04) ──────────────────────
+# Only a new install gets the template default of 2048. For a stack already
+# installed, rerunning deploy.sh does not pass StateMemoryMb, so CloudFormation
+# keeps the previous value, whether that was an earlier template default (1024 or
+# 2048) or a value the customer chose.
+
+
+def _collector(memory: str | None) -> dict:
+    params = {
+        "SourceLocation": "pkg-bucket/nettopo-source.zip",
+        "TargetRegions": REGION,
+    }
+    if memory is not None:
+        params["StateMemoryMb"] = memory
+    return {
+        "buckets": {"pkg-bucket": {"region": REGION}},
+        "stacks": {
+            "nettopo-collector": {
+                "status": "UPDATE_COMPLETE",
+                "params": params,
+                "outputs": {"ArtifactBucketName": "art-bucket", "ProjectName": "p"},
+            }
+        },
+    }
+
+
+def _memory_passed(fake: Fake) -> list[str | None]:
+    return [
+        p.get("StateMemoryMb") for p in _deploy_parameters(fake, "nettopo-collector")
+    ]
+
+
+def test_new_install_takes_the_template_default_memory(tmp_path: Path) -> None:
+    """A new install passes nothing, so the template default (2048) takes effect.
+    Memory is not mentioned on screen either."""
+    fake = Fake(tmp_path)
+    proc = _install(fake, "--monitoring")
+    assert proc.returncode == 0, proc.stderr
+    assert _memory_passed(fake) == [None]
+    assert "StateMemoryMb" not in proc.stdout + proc.stderr
+    stack = json.loads(fake.state.read_text())["stacks"]["nettopo-collector"]
+    assert stack["defaults"]["StateMemoryMb"] == "2048", (
+        "템플릿 기본값이 2048 이 아니다"
+    )
+
+
+@pytest.mark.parametrize(
+    "memory",
+    [
+        "1024",  # installed while 1024 was the default (to 2026-11-30, 2026-12-03 to 12-04); not raised (§19-3)
+        "1536",  # a value the customer chose
+        "512",
+        "2048",  # installed while 2048 was the default (2026-11-30 to 12-03, from 2026-12-04); not lowered
+        "4096",
+    ],
+)
+@pytest.mark.parametrize("extra", [(), ("--monitoring",), ("--dry-run",)])
+def test_rerun_never_passes_state_memory(
+    tmp_path: Path, memory: str, extra: tuple[str, ...]
+) -> None:
+    """H9: rerunning deploy.sh on an installed stack never passes StateMemoryMb, so
+    the current value stays.
+
+    What breaks on screen if this fails: a customer who ran at 1024 MB, or one who
+    picked 1536 themselves, only ran an update but finds the function memory
+    changed to another value, and the Lambda bill or headroom shifts. Nobody chose
+    that value.
+    """
+    fake = Fake(tmp_path, _collector(memory))
+    proc = fake.run(*_base(), "--package", str(fake.package), *extra)
+    assert proc.returncode == 0, proc.stderr
+    assert _memory_passed(fake) == [None], "다시 실행이 StateMemoryMb 를 넘겼다"
+    assert "StateMemoryMb" not in proc.stdout + proc.stderr
+    after = json.loads(fake.state.read_text())["stacks"]["nettopo-collector"]["params"]
+    assert after["StateMemoryMb"] == memory
+    _assert_profile_region_on_every_call(fake)

@@ -1,10 +1,27 @@
 """Collect OpenSearch network configuration with batch descriptions.
 
 Use the VPC parent and multi-subnet placement for VPC domains. Use
-regional
-placement when a successful description lacks VPCOptions. Leave
-placement
-unknown if description fails.
+regional placement when a successful description lacks VPCOptions. Leave
+placement unknown if description fails.
+
+One card = one domain (schema 2.9.0). The listing (`ListDomainNames`) gives
+only names; network configuration comes from `DescribeDomains` (up to 5 per
+call). When denied, the node keeps only its name plus a reason (same rule as
+SageMaker domains; never invent "outside the VPC").
+
+The configuration decides the position (same shape as SageMaker Studio domains
+and EKS):
+
+- VPC domain (`VPCOptions` present) = parent VPC (`VPCId`) plus spanned subnets
+  `subnet_ids` (`SubnetIds`, one per AZ with zone awareness). Data node ENIs
+  sit in those subnets (official docs "VPC support": one ENI per data node).
+- Public domain (no `VPCOptions`, detail was read) = parent region plus
+  `subnet_ids: []` (read and empty). There is no ENI inside the customer VPC.
+  The renderer puts it on the region row (canvas principles section 17.12,
+  "configuration that does not pick a subnet").
+
+Status is not stored in the structure: `Processing`, `UpgradeProcessing`, and
+`DomainProcessingStatus` go out only through the state probe (`state`).
 """
 
 from __future__ import annotations
@@ -19,11 +36,16 @@ from .base import sorted_strs as _sorted
 
 SPEC = Spec("opensearch", "list_domain_names", "DomainNames", "es:ListDomainNames")
 _DESCRIBE_API = "es:DescribeDomains"
+# `DescribeDomains` accepts at most 5 names per call (API reference,
+# `DomainNames` max 5). Exceeding it loses everything to a ValidationException.
 _BATCH = 5
 
 
 def enrich(client: Any, items: list[Fetched]) -> list[Fetched]:
     """Batch-describe listed domains to enrich network details.
+
+    Names go to `describe_domains` five at a time. Domains of a denied batch
+    become name-only partial nodes plus a reason (never dropped).
 
     client: boto3 client for this service
     items: Fetched items from the listing API
@@ -59,6 +81,8 @@ def enrich(client: Any, items: list[Fetched]) -> list[Fetched]:
                 Fetched({**f.payload, "_described": False}, f.reasons + (failed[name],))
             )
         else:
+            # Listed but missing from the detail response (deleted in between).
+            # The position is unknown; do not invent one.
             out.append(Fetched({**f.payload, "_described": False}, f.reasons))
     return out
 
@@ -89,6 +113,8 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
             "enforce_https": (item.get("DomainEndpointOptions") or {}).get(
                 "EnforceHTTPS"
             ),
+            # Read: the subnets for a VPC domain, empty for a public domain.
+            # Unread is not an empty list; when unread the key is absent.
             "subnet_ids": _sorted(vpc.get("SubnetIds") or []),
             "availability_zones": _sorted(vpc.get("AvailabilityZones") or []),
             "security_group_ids": _sorted(vpc.get("SecurityGroupIds") or []),
@@ -118,6 +144,10 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
 
 
 def state(item: dict[str, Any]) -> str | None:
+    """State probe: `DomainProcessingStatus` when present, otherwise (older
+    engine responses) folded from the three booleans. `None` when the detail
+    could not be read.
+    """
     if not item.get("_described"):
         return None
     value = item.get("DomainProcessingStatus")

@@ -3,6 +3,57 @@
 On additional query failure, omit the affected attribute and record its
 reason in partial_reasons. Use empty arrays only for successful empty
 queries. Retain blackhole destinations separately.
+
+Where traffic through a TGW can go is not visible from the TGW node alone.
+Two VPCs on the same TGW cannot reach each other if they are associated with
+different route tables and neither propagates into the other. So each table
+carries three things:
+- `association_attachment_ids`: attachments that use this table (traffic
+  leaving that attachment looks up this table)
+- `propagation_attachment_ids`: attachments that advertise routes into this
+  table
+- routes: one `route` edge per target attachment (destination list is an
+  edge attribute, same shape as VPC route tables, ADR 0002 section 4).
+  Blackhole routes have no target, so no edge can be made; they are stored
+  as `blackhole_destinations`.
+
+Why associations and propagations are not edges: attribute values can only
+be scalars or scalar arrays (schema `attributes`). A list of attachment ids
+is enough for them (the attachment node knows its kind and VPC), and a new
+edge kind would add one more row to the observation contract (ADR 0006
+section O7). Routes are edges because the "destination -> attachment" pairs
+cannot be expressed as one list. Tables are not drawn as icons; the TGW
+info panel shows them as a table (canvas principles section 17.11).
+
+The follow-up calls fail independently. When one is denied, only its key is
+left out (unread) and a reason is attached. Filling `[]` would say "no
+attachment is associated" (nobody uses this table), which is false
+(invariant 4). If the routes call is denied, there is neither a `route`
+edge nor `blackhole_destinations`; the node `partial` says so.
+
+The route table APIs show tables only to the TGW owner account (an account
+that received the TGW via RAM sees the TGW but not its tables). So the
+querying account is the owner, and the parent is the TGW node in the same
+account and region.
+
+Tables matching the console tabs (schema 2.13.0, info panel redesign, user
+decision 2026-10-24): the four console tabs (associations, propagations,
+prefix list references, routes) are stored as one string per row
+(space separated slots, empty cell `-`):
+- `associations` = "<attachment id> <resource type> <resource id> <state>"
+  (column order of the console "Associations" tab)
+- `propagations` = same shape ("Propagations" tab). Disabled propagations
+  are stored with their state too, because the console shows them; the id
+  list above still holds only enabled ones.
+- `routes` = "<CIDR|prefix list id> <attachment id> <resource type>
+  <resource id> <route type> <route state>" ("Routes" tab; ECMP gives one
+  row per attachment; a blackhole has `-` in the attachment slot)
+- `prefix_list_references` = "<prefix list id> <owner id> <attachment id>
+  <resource type> <resource id> <state> <blackhole yes|no>" ("Prefix list
+  references" tab; new follow-up call
+  `ec2:GetTransitGatewayPrefixListReferences`; denied = no key plus reason)
+Deleted routes (`deleted`, `deleting`) are skipped, as in the edge rule
+above. Keys whose follow-up call failed are not created (same rule).
 """
 
 from __future__ import annotations
@@ -34,6 +85,10 @@ SPEC = Spec(
     "ec2:DescribeTransitGatewayRouteTables",
 )
 
+# (payload key, method, response key, IAM action, extra arguments)
+# `search_transit_gateway_routes` requires `Filters`; without it the API
+# rejects the call. The `type` filter asks for both static and propagated
+# (that filter covers every route type).
 _FOLLOWUPS: tuple[tuple[str, str, str, str, dict[str, Any]], ...] = (
     (
         "_associations",
@@ -56,6 +111,7 @@ _FOLLOWUPS: tuple[tuple[str, str, str, str, dict[str, Any]], ...] = (
         "ec2:SearchTransitGatewayRoutes",
         {"Filters": [{"Name": "type", "Values": ["static", "propagated"]}]},
     ),
+    # 2.13.0: console "Prefix list references" tab
     (
         "_prefix_list_references",
         "get_transit_gateway_prefix_list_references",
@@ -65,6 +121,8 @@ _FOLLOWUPS: tuple[tuple[str, str, str, str, dict[str, Any]], ...] = (
     ),
 )
 
+# Propagation uses the `enabled`/`disabled` vocabulary, so `DEAD_STATES`
+# cannot filter it. A disabled propagation advertises no routes.
 _PROPAGATION_OFF = frozenset({"disabled", "disabling"})
 
 
@@ -110,6 +168,9 @@ def _s(value: Any) -> str:
 
 
 def _entry_lines(entries: list[dict[str, Any]]) -> list[str]:
+    # One associations/propagations tab row = "<attachment id> <resource
+    # type> <resource id> <state>" (2.13.0). Broken associations are
+    # skipped (`alive`).
     return sorted(
         " ".join(
             [
@@ -125,6 +186,8 @@ def _entry_lines(entries: list[dict[str, Any]]) -> list[str]:
 
 
 def _route_lines(routes: list[dict[str, Any]]) -> list[str]:
+    # One "Routes" tab row each (2.13.0). ECMP gives one row per attachment;
+    # a blackhole has `-` in the attachment slot.
     lines: set[str] = set()
     for route in routes:
         state = str(route.get("State") or "").lower()
@@ -150,6 +213,8 @@ def _route_lines(routes: list[dict[str, Any]]) -> list[str]:
 
 
 def _prefix_reference_lines(refs: list[dict[str, Any]]) -> list[str]:
+    # One "Prefix list references" tab row each (2.13.0). References being
+    # deleted are skipped.
     out: list[str] = []
     for r in refs:
         state = str(r.get("State") or "").lower()
@@ -173,6 +238,7 @@ def _prefix_reference_lines(refs: list[dict[str, Any]]) -> list[str]:
 
 
 def _destination(route: dict[str, Any]) -> str | None:
+    # The destination is either a CIDR or a prefix list (only one comes).
     value = route.get("DestinationCidrBlock") or route.get("PrefixListId")
     return str(value) if value else None
 
@@ -180,6 +246,8 @@ def _destination(route: dict[str, Any]) -> str | None:
 def _route_edges(
     nid: str, routes: list[dict[str, Any]]
 ) -> tuple[list[EdgeDraft], list[str]]:
+    # (one `route` edge per target attachment, blackhole destinations). No
+    # line per destination (ADR 0002 section 4).
     grouped: dict[str, dict[str, set[str]]] = {}
     blackholes: set[str] = set()
     for route in routes:
@@ -190,6 +258,8 @@ def _route_edges(
         if state == "blackhole":
             blackholes.add(destination)
             continue
+        # ECMP (several VPNs) means several attachments: the destination goes
+        # on each target.
         for attachment in route.get("TransitGatewayAttachments") or []:
             target = attachment.get("TransitGatewayAttachmentId")
             if not target:
@@ -207,6 +277,8 @@ def _route_edges(
             True,
             {
                 "destinations": sorted(bucket["all"]),
+                # Routes added by hand (static). The rest were advertised by
+                # attachments (propagated).
                 "static_destinations": sorted(bucket["static"]),
             },
         )
@@ -217,6 +289,7 @@ def _route_edges(
 
 def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft | None:
     if gone("transit_gateway_route_table", item.get("State")):
+        # AWS says this resource no longer exists: no node (`base.GONE_STATES`).
         return None
     owner = ctx.account_id
     native = item["TransitGatewayRouteTableId"]
@@ -227,6 +300,8 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft | None:
         "default_association": item.get("DefaultAssociationRouteTable"),
         "default_propagation": item.get("DefaultPropagationRouteTable"),
     }
+    # Keys whose follow-up call failed are not created (module docstring).
+    # On success, even an empty list is stored as is.
     if "_associations" in item:
         attributes["association_attachment_ids"] = _attachment_ids(
             item["_associations"], alive

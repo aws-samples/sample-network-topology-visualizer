@@ -3,6 +3,32 @@ APIs.
 
 Include SyncStates endpoint IDs in topology to resolve route targets.
 Store per-AZ attachment readiness in observations.
+
+The firewall has the same listing -> detail shape as EKS: `list_firewalls`
+gives only names and ARNs, and `describe_firewall` fills in the
+configuration. `describe_firewall` returns a single object
+(`{"Firewall": {...}, "FirewallStatus": {...}}`), not a list, so `pages()`
+(which assumes a list under the response key) cannot read it; enrich calls
+it directly. Unlike EKS, the listing gives name/ARN dicts, not name strings.
+
+Status is not stored. `FirewallStatus.Status` and
+`SyncStates[az].Attachment.Status` (READY/PROVISIONING) change moment to
+moment; putting them into `topology.json` would break invariant 2 (same
+reason as EKS `status` and LB target health, ADR 0006 observation
+contract).
+
+`firewall_endpoint_ids` sits inside `FirewallStatus.SyncStates` but is
+structure, not status. Network Firewall is inserted into the path as a
+`vpce-*` route table target, and its `Attachment.EndpointId` is the key for
+joining route tables. Only the per-AZ `Status` is status, so that is dropped
+and only EndpointId is kept. `SyncStates` is a map keyed by AZ, not an array
+(checked against botocore), so iterate with `.values()`.
+
+No edges are made. The firewall location is expressed only by its parent
+(VPC -> region) and the `subnet_ids` attribute. It spans several subnets,
+so no single subnet parent is invented (same as EKS and ASG). A route table
+to firewall endpoint edge will come once a shared `vpce-*` namespace is
+settled.
 """
 
 from __future__ import annotations
@@ -32,9 +58,21 @@ def enrich(client: Any, items: list[Fetched]) -> list[Fetched]:
 
     client: boto3 client for this service
     items: Fetched items from the listing API
+
+    A denial only becomes a reason on that firewall. The listing succeeded,
+    so the firewall is known to exist: the item is kept even if describe is
+    denied (dropping it would say "no firewall", which is false, invariant
+    4). The payload with only name and ARN becomes a partial node under the
+    region in `build`, and `collect` attaches the reason.
+
+    On success, `Firewall` (configuration) and `SyncStates` (source of the
+    EndpointId) go into the payload. The detail is passed through as is;
+    the decision to drop status is made in one place, `build`.
     """
     out: list[Fetched] = []
     for item in items:
+        # list_firewalls always gives name and ARN together. If either is
+        # missing that is a contract violation, so let it raise.
         arn = item.payload["FirewallArn"]
         name = item.payload["FirewallName"]
         try:
@@ -55,6 +93,8 @@ def enrich(client: Any, items: list[Fetched]) -> list[Fetched]:
                     "FirewallArn": arn,
                     "Firewall": resp.get("Firewall") or {},
                     "SyncStates": status.get("SyncStates"),
+                    # Read only by the status probe (`state`). `build` never
+                    # looks at this key (no status in the structure).
                     "_status": status.get("Status"),
                 },
                 reasons=item.reasons,
@@ -68,6 +108,10 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
     native = item["FirewallName"]
     nid = node_id("network_firewall", owner, ctx.region, native)
 
+    # `Firewall` exists only if describe succeeded. If it failed (payload
+    # with only name and ARN), the configuration keys are not created.
+    # Filling `[]` or None would make "none" and "could not read" look the
+    # same (same rule as LB listeners).
     firewall = item.get("Firewall")
     attributes: dict[str, Any] = {}
     parents: list[str] = []
@@ -78,6 +122,10 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
             "subnet_ids": _sorted(
                 m.get("SubnetId") for m in firewall.get("SubnetMappings") or []
             ),
+            # EndpointId lives in FirewallStatus.SyncStates (a map keyed by
+            # AZ) but is structure, not status: the join key that lets a
+            # vpce-* route table target point at this firewall. Status is
+            # not stored.
             "firewall_endpoint_ids": _sorted(
                 att.get("EndpointId")
                 for sync in (item.get("SyncStates") or {}).values()
@@ -111,6 +159,8 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
 
 
 def state(item: dict[str, Any]) -> str | None:
+    # Status probe, status layer only (`Service.state`). None if
+    # `DescribeFirewall` was denied.
     value = item.get("_status")
     return str(value) if value else None
 

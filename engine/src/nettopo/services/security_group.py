@@ -2,6 +2,16 @@
 
 Use ingress or egress as the link's disc to distinguish rule direction.
 Record self-references in self_referencing rather than as relationships.
+
+Rules (CIDRs, prefix lists) are not nodes. They are carried as attributes in
+the row form of the console table (`ingress_rules`, `egress_rules`). Only rules
+that point at another SG become edges (`security_group_reference`). The
+direction stays in the discriminator (`disc`) so that ingress and egress do not
+merge into one line.
+
+A self-reference is not an edge (it would be a self-loop) and is kept as
+`attributes.self_referencing` (ADR 0002 section 6). The renderer has no path
+that draws a self-loop, so on screen it would collapse into a dot and vanish.
 """
 
 from __future__ import annotations
@@ -31,10 +41,26 @@ def _rule_label(permission: dict[str, Any]) -> str:
 
 
 def _clean(text: Any) -> str:
+    # A tab (the column separator of a row) or a newline inside a description
+    # would shift the columns, so replace them with spaces.
     return " ".join(str(text or "").split())
 
 
 def _rule_rows(permissions: list[dict[str, Any]], owner: str) -> list[str]:
+    """One row of the console "Inbound/Outbound rules" table = one source
+    (destination), the console way of counting (user decision 2026-10-24).
+
+    A row is "IP version \\t protocol \\t port range \\t source (destination)
+    \\t description" (a tab separated scalar, because attributes must not be
+    nested objects). Values are raw AWS text (protocol `-1` or `tcp`, ports
+    `443-443`, empty when the protocol is `-1` or there is no port). Type names
+    such as "HTTPS" are derived by the console from protocol and port, so the
+    UI derives them. The IP version is set only for CIDRs (prefix lists and
+    referenced SGs leave it empty, the console also shows a dash). A referenced
+    SG of another account is "<account>/<sg-...>". Measured 2026-10-24 in the
+    dev account: console inbound 4 and outbound 2 equal these row counts, while
+    the group (IpPermission) counts were 3 and 1.
+    """
     rows: list[tuple[Any, ...]] = []
     for permission in permissions:
         protocol = str(permission.get("IpProtocol") or "-1")
@@ -86,6 +112,17 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
     references: dict[tuple[str, str], set[str]] = {}
     self_referencing = False
     counts = {}
+    # Rule counts in quota units (ADR 0011 D3, utilization). `counts` is the
+    # number of groups (IpPermission), a different unit from the quota. AWS
+    # counts 1 per CIDR, referenced SG, and prefix list, and applies the quota
+    # separately per direction x address family (4 cells). A referenced SG does
+    # not state a family, so it counts 1 in both families (never undercount).
+    # Measured 2026-10-04: AWS/Usage `RulesPerSecurityGroup` matched the max of
+    # these 4 cells in 20 of 20 SGs. No SG with more IPv6 rules than IPv4 rules
+    # existed to tell the two counting methods (IPv4 only vs both) apart, so
+    # that branch is unmeasured. A prefix list rule counts as the max entries of
+    # that list (per the docs). That number is not collected, so only the count
+    # is kept and the utilization side degrades to "limit ?".
     quota_rules: dict[str, int] = {}
     for direction, key in (
         ("ingress", "IpPermissions"),
@@ -109,6 +146,7 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
                 if not group:
                     continue
                 if str(group) == native:
+                    # A self-reference is not made an edge (a self-loop); it stays an attribute (ADR 0002 §6).
                     self_referencing = True
                     continue
                 references.setdefault((direction, str(group)), set()).add(
@@ -140,6 +178,9 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
             "description": item.get("Description"),
             "ingress_rule_count": counts["ingress"],
             "egress_rule_count": counts["egress"],
+            # Rule rows as in the console table (one source = one row,
+            # `_rule_rows`). The two counts above are group counts and differ
+            # from the console counts.
             "ingress_rules": ingress_rows,
             "egress_rules": egress_rows,
             "ingress_rule_entry_count": len(ingress_rows),

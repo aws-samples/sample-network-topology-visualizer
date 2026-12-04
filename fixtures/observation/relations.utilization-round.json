@@ -1,0 +1,1481 @@
+{
+  "schema_version": "1.19.0",
+  "run": {
+    "observed_at": "2026-01-02T03:09:05Z",
+    "tool_version": "0.0.0+fixture",
+    "topology_collected_at": "2026-01-02T03:04:05Z"
+  },
+  "scope": {
+    "account_ids": [
+      "111122223333"
+    ],
+    "regions": [
+      "us-east-1"
+    ],
+    "resource_types": [
+      "vpc"
+    ]
+  },
+  "layers": {
+    "describe": true,
+    "metric": true,
+    "utilization": true
+  },
+  "sources": [
+    {
+      "kind": "vpc_flow_log",
+      "state": "off",
+      "used": false,
+      "scope": {
+        "unit": "vpc",
+        "enabled_ids": 0,
+        "total_ids": 1
+      }
+    }
+  ],
+  "observations": [
+    {
+      "target_id": "vpc/111122223333/us-east-1/vpc-0rel1234abcd0001",
+      "target_kind": "node",
+      "status": "up",
+      "why": null,
+      "evidence": {
+        "api": "ec2:DescribeVpcs",
+        "metric": null,
+        "datapoints": null,
+        "window_seconds": null
+      },
+      "error_count": 0,
+      "partial": false
+    }
+  ],
+  "coverage": [
+    {
+      "account_id": "111122223333",
+      "region": "us-east-1",
+      "resource_type": "vpc",
+      "layer": "describe",
+      "status": "ok",
+      "reason": null,
+      "item_count": 1
+    },
+    {
+      "account_id": "111122223333",
+      "region": "us-east-1",
+      "resource_type": "vpc",
+      "layer": "metric",
+      "status": "ok",
+      "reason": null,
+      "item_count": 0
+    }
+  ],
+  "history": {
+    "baseline_at": "2026-01-02T03:04:05Z",
+    "resolution_seconds": 300,
+    "retention_seconds": 604800,
+    "truncated": false,
+    "flap_collapse_threshold": 4,
+    "max_changes": 5000
+  },
+  "changes": [
+    {
+      "at": "2026-01-02T03:09:05Z",
+      "kind": "resource_added",
+      "target_id": "attachment|transit_gateway_attachment/111122223333/us-east-1/tgw-attach-0rel1234abcd0052|transit_gateway/111122223333/us-east-1/tgw-0rel1234abcd0051",
+      "target_kind": "edge",
+      "from": null,
+      "to": null,
+      "repeat_count": 1
+    }
+  ],
+  "utilization": [
+    {
+      "target_id": "api_gateway/111122223333/us-east-1/a1b2c3d4e5",
+      "measures": [
+        {
+          "measure": "requests",
+          "kind": "rate",
+          "unit": "count_per_second",
+          "limit": null,
+          "limit_source": null,
+          "total_unit": "count",
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 60,
+              "peak": 41.5,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "average": 13.28,
+              "total": 11952.0,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 60,
+              "peak": 43.575,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "average": 13.944,
+              "total": 50198.4,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 60,
+              "peak": 45.65,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "average": 14.608,
+              "total": 1262131.2,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "step_seconds": 60,
+              "peak": 47.725,
+              "peak_at": "2026-01-02T02:28:00Z",
+              "average": 8.59,
+              "total": 5195534.4,
+              "covered_seconds": 604800,
+              "computed_at": "2026-01-02T02:29:05Z"
+            },
+            {
+              "minutes": 43200,
+              "step_seconds": 300,
+              "peak": 49.8,
+              "peak_at": "2026-01-02T02:20:00Z",
+              "average": 8.964,
+              "total": 23234688.0,
+              "covered_seconds": 2592000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            },
+            {
+              "minutes": 129600,
+              "step_seconds": 3600,
+              "peak": 51.875,
+              "peak_at": "2026-01-02T01:00:00Z",
+              "average": 9.338,
+              "total": 72608400.0,
+              "covered_seconds": 7776000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target_id": "ec2_instance/111122223333/us-east-1/i-0abc1234def70001",
+      "measures": [
+        {
+          "measure": "bandwidth",
+          "kind": "rate",
+          "unit": "bit_per_second",
+          "limit": null,
+          "limit_source": null,
+          "total_unit": "byte",
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 300,
+              "peak": 2400000.0,
+              "peak_at": "2026-01-02T03:00:00Z",
+              "average": 768000.0,
+              "total": 86400000.0,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 300,
+              "peak": 2520000.0,
+              "peak_at": "2026-01-02T03:00:00Z",
+              "average": 806400.0,
+              "total": 362880000.0,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 300,
+              "peak": 2640000.0,
+              "peak_at": "2026-01-02T03:00:00Z",
+              "average": 844800.0,
+              "total": 9123840000.0,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "step_seconds": 300,
+              "peak": 2760000.0,
+              "peak_at": "2026-01-02T03:00:00Z",
+              "average": 496800.0,
+              "total": 37558080000.0,
+              "covered_seconds": 604800,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 43200,
+              "step_seconds": 300,
+              "peak": 2880000.0,
+              "peak_at": "2026-01-02T01:00:00Z",
+              "average": 186624.0,
+              "total": 60466176000.0,
+              "covered_seconds": 2592000,
+              "computed_at": "2026-01-02T01:09:05Z"
+            },
+            {
+              "minutes": 129600,
+              "step_seconds": 3600,
+              "peak": 3000000.0,
+              "peak_at": "2026-01-02T00:00:00Z",
+              "average": 69984.0,
+              "total": 68024448000.0,
+              "covered_seconds": 7776000,
+              "computed_at": "2026-01-02T01:09:05Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target_id": "ec2_instance/111122223333/us-east-1/i-0abc1234def70003",
+      "measures": [
+        {
+          "measure": "bandwidth",
+          "kind": "rate",
+          "unit": "bit_per_second",
+          "limit": null,
+          "limit_source": null,
+          "total_unit": "byte",
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 300,
+              "peak": 810000.0,
+              "peak_at": "2026-01-02T03:00:00Z",
+              "average": 259200.0,
+              "total": 29160000.0,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 300,
+              "peak": 850500.0,
+              "peak_at": "2026-01-02T03:00:00Z",
+              "average": 272160.0,
+              "total": 122472000.0,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 300,
+              "peak": 891000.0,
+              "peak_at": "2026-01-02T03:00:00Z",
+              "average": 285120.0,
+              "total": 3079296000.0,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "pending": true
+            },
+            {
+              "minutes": 43200,
+              "pending": true
+            },
+            {
+              "minutes": 129600,
+              "pending": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target_id": "global_accelerator/111122223333/global/0a1b2c3d-1111-2222-3333-0abc1234def7",
+      "measures": [
+        {
+          "measure": "bandwidth",
+          "kind": "rate",
+          "unit": "bit_per_second",
+          "limit": null,
+          "limit_source": null,
+          "total_unit": "byte",
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 60,
+              "peak": 33000000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "in",
+              "average": 10560000.0,
+              "total": 1188000000.0,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 60,
+              "peak": 34650000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "in",
+              "average": 11088000.0,
+              "total": 4989600000.0,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 60,
+              "peak": 36300000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "in",
+              "average": 6969600.0,
+              "total": 75271680000.0,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "step_seconds": 60,
+              "peak": 37950000.0,
+              "peak_at": "2026-01-02T02:28:00Z",
+              "peak_direction": "in",
+              "average": 885297.6,
+              "total": 66928498560.0,
+              "covered_seconds": 604800,
+              "computed_at": "2026-01-02T02:29:05Z"
+            },
+            {
+              "minutes": 43200,
+              "step_seconds": 300,
+              "peak": 39600000.0,
+              "peak_at": "2026-01-02T02:20:00Z",
+              "peak_direction": "in",
+              "average": 7128000.0,
+              "total": 2309472000000.0,
+              "covered_seconds": 2592000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            },
+            {
+              "minutes": 129600,
+              "step_seconds": 3600,
+              "peak": 41250000.0,
+              "peak_at": "2026-01-02T01:00:00Z",
+              "peak_direction": "in",
+              "average": 7425000.0,
+              "total": 7217100000000.0,
+              "covered_seconds": 7776000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target_id": "lambda_function/111122223333/us-east-1/rel-fn",
+      "measures": [
+        {
+          "measure": "invocations",
+          "kind": "rate",
+          "unit": "count_per_second",
+          "limit": null,
+          "limit_source": null,
+          "total_unit": "count",
+          "windows": [
+            {
+              "minutes": 15,
+              "over_budget": true
+            },
+            {
+              "minutes": 60,
+              "over_budget": true
+            },
+            {
+              "minutes": 1440,
+              "over_budget": true
+            },
+            {
+              "minutes": 10080,
+              "step_seconds": 60,
+              "peak": 14.375,
+              "peak_at": "2026-01-02T01:08:00Z",
+              "average": 2.587,
+              "total": 1564920.0,
+              "covered_seconds": 604800,
+              "computed_at": "2026-01-02T01:09:05Z"
+            },
+            {
+              "minutes": 43200,
+              "over_budget": true
+            },
+            {
+              "minutes": 129600,
+              "over_budget": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target_id": "load_balancer/111122223333/us-east-1/edge-nlb",
+      "measures": [
+        {
+          "measure": "bandwidth",
+          "kind": "rate",
+          "unit": "bit_per_second",
+          "limit": null,
+          "limit_source": null,
+          "total_unit": "byte",
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 60,
+              "peak": 520000000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "average": 166400000.0,
+              "total": 18720000000.0,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 60,
+              "peak": 546000000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "average": 174720000.0,
+              "total": 78624000000.0,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 60,
+              "peak": 572000000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "average": 183040000.0,
+              "total": 1976832000000.0,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "step_seconds": 60,
+              "peak": 598000000.0,
+              "peak_at": "2026-01-02T02:28:00Z",
+              "average": 107640000.0,
+              "total": 8137584000000.0,
+              "covered_seconds": 604800,
+              "computed_at": "2026-01-02T02:29:05Z"
+            },
+            {
+              "minutes": 43200,
+              "step_seconds": 300,
+              "peak": 624000000.0,
+              "peak_at": "2026-01-02T02:20:00Z",
+              "average": 112320000.0,
+              "total": 36391680000000.0,
+              "covered_seconds": 2592000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            },
+            {
+              "minutes": 129600,
+              "step_seconds": 3600,
+              "peak": 650000000.0,
+              "peak_at": "2026-01-02T01:00:00Z",
+              "average": 117000000.0,
+              "total": 113724000000000.0,
+              "covered_seconds": 7776000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            }
+          ]
+        },
+        {
+          "measure": "port_allocation_errors",
+          "kind": "events",
+          "unit": "count",
+          "limit": null,
+          "limit_source": null,
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 60,
+              "sum": 0,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 60,
+              "sum": 0,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 60,
+              "sum": 0,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "step_seconds": 60,
+              "sum": 0,
+              "covered_seconds": 604800,
+              "computed_at": "2026-01-02T02:29:05Z"
+            },
+            {
+              "minutes": 43200,
+              "step_seconds": 300,
+              "sum": 0,
+              "covered_seconds": 2592000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            },
+            {
+              "minutes": 129600,
+              "step_seconds": 3600,
+              "sum": 0,
+              "covered_seconds": 7776000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target_id": "load_balancer/111122223333/us-east-1/int-alb",
+      "measures": [
+        {
+          "measure": "bandwidth",
+          "kind": "rate",
+          "unit": "bit_per_second",
+          "limit": null,
+          "limit_source": null,
+          "total_unit": "byte",
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 60,
+              "peak": 9600000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "average": 3072000.0,
+              "total": 345600000.0,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 60,
+              "peak": 10080000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "average": 3225600.0,
+              "total": 1451520000.0,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 60,
+              "peak": 10560000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "average": 3379200.0,
+              "total": 36495360000.0,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "unread": {
+                "code": "throttled",
+                "api": "cloudwatch:GetMetricData",
+                "message": "Rate exceeded"
+              }
+            },
+            {
+              "minutes": 43200,
+              "step_seconds": 300,
+              "peak": 11520000.0,
+              "peak_at": "2026-01-02T02:20:00Z",
+              "average": 268738.56,
+              "total": 87071293440.0,
+              "covered_seconds": 2592000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            },
+            {
+              "minutes": 129600,
+              "step_seconds": 3600,
+              "peak": 12000000.0,
+              "peak_at": "2026-01-02T01:00:00Z",
+              "average": 2160000.0,
+              "total": 2099520000000.0,
+              "covered_seconds": 7776000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            }
+          ]
+        },
+        {
+          "measure": "rejected_connections",
+          "kind": "events",
+          "unit": "count",
+          "limit": null,
+          "limit_source": null,
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 60,
+              "sum": 3,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 60,
+              "sum": 3,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 60,
+              "sum": 3,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "unread": {
+                "code": "throttled",
+                "api": "cloudwatch:GetMetricData",
+                "message": "Rate exceeded"
+              }
+            },
+            {
+              "minutes": 43200,
+              "step_seconds": 300,
+              "sum": 3,
+              "covered_seconds": 2592000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            },
+            {
+              "minutes": 129600,
+              "step_seconds": 3600,
+              "sum": 3,
+              "covered_seconds": 7776000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target_id": "load_balancer/111122223333/us-east-1/pub-alb",
+      "measures": [
+        {
+          "measure": "bandwidth",
+          "kind": "rate",
+          "unit": "bit_per_second",
+          "limit": null,
+          "limit_source": null,
+          "total_unit": "byte",
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 60,
+              "peak": 190000000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "average": 60800000.0,
+              "total": 6840000000.0,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 60,
+              "peak": 199500000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "average": 63840000.0,
+              "total": 28728000000.0,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 60,
+              "peak": 209000000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "average": 8667648.0,
+              "total": 93610598400.0,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "step_seconds": 300,
+              "peak": 218500000.0,
+              "peak_at": "2026-01-02T03:00:00Z",
+              "average": 39330000.0,
+              "total": 2973348000000.0,
+              "covered_seconds": 604800,
+              "computed_at": "2026-01-02T03:09:05Z",
+              "coarsened": true
+            },
+            {
+              "minutes": 43200,
+              "step_seconds": 300,
+              "peak": 228000000.0,
+              "peak_at": "2026-01-02T02:20:00Z",
+              "average": 41040000.0,
+              "total": 13296960000000.0,
+              "covered_seconds": 2592000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            },
+            {
+              "minutes": 129600,
+              "step_seconds": 3600,
+              "peak": 237500000.0,
+              "peak_at": "2026-01-02T01:00:00Z",
+              "average": 42750000.0,
+              "total": 41553000000000.0,
+              "covered_seconds": 7776000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            }
+          ]
+        },
+        {
+          "measure": "rejected_connections",
+          "kind": "events",
+          "unit": "count",
+          "limit": null,
+          "limit_source": null,
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 60,
+              "sum": 12,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 60,
+              "sum": 12,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 60,
+              "sum": 12,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "step_seconds": 300,
+              "sum": 12,
+              "covered_seconds": 604800,
+              "computed_at": "2026-01-02T03:09:05Z",
+              "coarsened": true
+            },
+            {
+              "minutes": 43200,
+              "step_seconds": 300,
+              "sum": 12,
+              "covered_seconds": 2592000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            },
+            {
+              "minutes": 129600,
+              "step_seconds": 3600,
+              "sum": 12,
+              "covered_seconds": 7776000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target_id": "nat_gateway/111122223333/us-east-1/nat-0abc1234def70011",
+      "measures": [
+        {
+          "measure": "bandwidth",
+          "kind": "rate",
+          "unit": "bit_per_second",
+          "limit": null,
+          "limit_source": null,
+          "total_unit": "byte",
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 60,
+              "peak": 64000000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "out",
+              "average": 20480000.0,
+              "total": 2304000000.0,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 60,
+              "peak": 67200000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "out",
+              "average": 21504000.0,
+              "total": 9676800000.0,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 60,
+              "peak": 70400000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "out",
+              "average": 8110080.0,
+              "total": 87588864000.0,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "step_seconds": 60,
+              "peak": 73600000.0,
+              "peak_at": "2026-01-02T00:08:00Z",
+              "peak_direction": "out",
+              "average": 13248000.0,
+              "total": 1001548800000.0,
+              "covered_seconds": 604800,
+              "computed_at": "2026-01-02T00:09:05Z",
+              "refresh_unread": {
+                "code": "throttled",
+                "api": "cloudwatch:GetMetricData",
+                "message": "Rate exceeded"
+              }
+            },
+            {
+              "minutes": 43200,
+              "step_seconds": 300,
+              "peak": 76800000.0,
+              "peak_at": "2026-01-02T02:20:00Z",
+              "peak_direction": "out",
+              "average": 13824000.0,
+              "total": 4478976000000.0,
+              "covered_seconds": 2592000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            },
+            {
+              "minutes": 129600,
+              "step_seconds": 3600,
+              "peak": 80000000.0,
+              "peak_at": "2026-01-02T01:00:00Z",
+              "peak_direction": "out",
+              "average": 14400000.0,
+              "total": 13996800000000.0,
+              "covered_seconds": 7776000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            }
+          ]
+        },
+        {
+          "measure": "port_allocation_errors",
+          "kind": "events",
+          "unit": "count",
+          "limit": null,
+          "limit_source": null,
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 60,
+              "sum": 5,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 60,
+              "sum": 5,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 60,
+              "sum": 5,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "step_seconds": 60,
+              "sum": 5,
+              "covered_seconds": 604800,
+              "computed_at": "2026-01-02T00:09:05Z",
+              "refresh_unread": {
+                "code": "throttled",
+                "api": "cloudwatch:GetMetricData",
+                "message": "Rate exceeded"
+              }
+            },
+            {
+              "minutes": 43200,
+              "step_seconds": 300,
+              "sum": 5,
+              "covered_seconds": 2592000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            },
+            {
+              "minutes": 129600,
+              "step_seconds": 3600,
+              "sum": 5,
+              "covered_seconds": 7776000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target_id": "rds_db_instance/111122223333/us-east-1/orders-db",
+      "measures": [
+        {
+          "measure": "bandwidth",
+          "kind": "rate",
+          "unit": "bit_per_second",
+          "limit": null,
+          "limit_source": null,
+          "total_unit": "byte",
+          "windows": [
+            {
+              "minutes": 15,
+              "over_budget": true
+            },
+            {
+              "minutes": 60,
+              "over_budget": true
+            },
+            {
+              "minutes": 1440,
+              "over_budget": true
+            },
+            {
+              "minutes": 10080,
+              "over_budget": true
+            },
+            {
+              "minutes": 43200,
+              "over_budget": true
+            },
+            {
+              "minutes": 129600,
+              "over_budget": true
+            }
+          ]
+        },
+        {
+          "measure": "connections",
+          "kind": "rate",
+          "unit": "count",
+          "limit": null,
+          "limit_source": null,
+          "windows": [
+            {
+              "minutes": 15,
+              "over_budget": true
+            },
+            {
+              "minutes": 60,
+              "over_budget": true
+            },
+            {
+              "minutes": 1440,
+              "over_budget": true
+            },
+            {
+              "minutes": 10080,
+              "over_budget": true
+            },
+            {
+              "minutes": 43200,
+              "over_budget": true
+            },
+            {
+              "minutes": 129600,
+              "over_budget": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target_id": "rds_db_instance/111122223333/us-east-1/rel-aurora-1",
+      "measures": [
+        {
+          "measure": "bandwidth",
+          "kind": "rate",
+          "unit": "bit_per_second",
+          "limit": null,
+          "limit_source": null,
+          "total_unit": "byte",
+          "windows": [
+            {
+              "minutes": 15,
+              "over_budget": true
+            },
+            {
+              "minutes": 60,
+              "over_budget": true
+            },
+            {
+              "minutes": 1440,
+              "over_budget": true
+            },
+            {
+              "minutes": 10080,
+              "over_budget": true
+            },
+            {
+              "minutes": 43200,
+              "over_budget": true
+            },
+            {
+              "minutes": 129600,
+              "over_budget": true
+            }
+          ]
+        },
+        {
+          "measure": "connections",
+          "kind": "rate",
+          "unit": "count",
+          "limit": null,
+          "limit_source": null,
+          "windows": [
+            {
+              "minutes": 15,
+              "over_budget": true
+            },
+            {
+              "minutes": 60,
+              "over_budget": true
+            },
+            {
+              "minutes": 1440,
+              "over_budget": true
+            },
+            {
+              "minutes": 10080,
+              "over_budget": true
+            },
+            {
+              "minutes": 43200,
+              "over_budget": true
+            },
+            {
+              "minutes": 129600,
+              "over_budget": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target_id": "subnet/111122223333/us-east-1/subnet-0rel1234abcd0011",
+      "measures": [
+        {
+          "measure": "ip_addresses",
+          "kind": "count",
+          "unit": "count",
+          "limit": 251,
+          "limit_source": "arithmetic",
+          "limit_scope": "resource",
+          "now": {
+            "used": 37
+          }
+        }
+      ]
+    },
+    {
+      "target_id": "transit_gateway/111122223333/us-east-1/tgw-0rel1234abcd0051",
+      "measures": [
+        {
+          "measure": "tgw_attachments",
+          "kind": "count",
+          "unit": "count",
+          "limit": 5000,
+          "limit_source": "account_quota",
+          "quota_code": "L-E0233F82",
+          "limit_read_at": "2026-01-01T07:09:05Z",
+          "limit_scope": "resource",
+          "now": {
+            "used": 5
+          }
+        },
+        {
+          "measure": "tgw_route_tables",
+          "kind": "count",
+          "unit": "count",
+          "limit": 20,
+          "limit_source": "default_quota",
+          "quota_code": "L-43872EB7",
+          "limit_pending": true,
+          "limit_scope": "resource",
+          "now": {
+            "used": 2
+          }
+        }
+      ]
+    },
+    {
+      "target_id": "transit_gateway_attachment/111122223333/us-east-1/tgw-attach-0rel1234abcd0052",
+      "measures": [
+        {
+          "measure": "bandwidth",
+          "kind": "rate",
+          "unit": "bit_per_second",
+          "limit": null,
+          "limit_source": null,
+          "total_unit": "byte",
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 60,
+              "peak": 1400000000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "in",
+              "average": 448000000.0,
+              "total": 50400000000.0,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 60,
+              "peak": 1470000000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "in",
+              "average": 169344000.0,
+              "total": 76204800000.0,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 60,
+              "peak": 1540000000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "in",
+              "average": 492800000.0,
+              "total": 5322240000000.0,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "step_seconds": 300,
+              "peak": 1610000000.0,
+              "peak_at": "2026-01-02T03:00:00Z",
+              "peak_direction": "in",
+              "average": 289800000.0,
+              "total": 21908880000000.0,
+              "covered_seconds": 604800,
+              "computed_at": "2026-01-02T03:09:05Z",
+              "coarsened": true
+            },
+            {
+              "minutes": 43200,
+              "step_seconds": 300,
+              "peak": 1680000000.0,
+              "peak_at": "2026-01-02T02:20:00Z",
+              "peak_direction": "in",
+              "average": 302400000.0,
+              "total": 97977600000000.0,
+              "covered_seconds": 2592000,
+              "computed_at": "2026-01-02T02:29:05Z"
+            },
+            {
+              "minutes": 129600,
+              "step_seconds": 3600,
+              "peak": 1750000000.0,
+              "peak_at": "2026-01-01T23:00:00Z",
+              "peak_direction": "in",
+              "average": 315000000.0,
+              "total": 306180000000000.0,
+              "covered_seconds": 7776000,
+              "computed_at": "2026-01-02T00:09:05Z",
+              "refresh_unread": {
+                "code": "timeout",
+                "api": "nettopo:deadline",
+                "message": null
+              }
+            }
+          ]
+        },
+        {
+          "measure": "packet_rate",
+          "kind": "rate",
+          "unit": "packet_per_second",
+          "limit": null,
+          "limit_source": null,
+          "total_unit": "packet",
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 60,
+              "peak": 210000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "in",
+              "average": 67200.0,
+              "total": 60480000.0,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 60,
+              "peak": 220500.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "in",
+              "average": 70560.0,
+              "total": 254016000.0,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 60,
+              "peak": 231000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "in",
+              "average": 73920.0,
+              "total": 6386688000.0,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "pending": true
+            },
+            {
+              "minutes": 43200,
+              "pending": true
+            },
+            {
+              "minutes": 129600,
+              "pending": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target_id": "transit_gateway_attachment/111122223333/us-east-1/tgw-attach-0rel1234abcd0054",
+      "measures": [
+        {
+          "measure": "bandwidth",
+          "kind": "rate",
+          "unit": "bit_per_second",
+          "limit": null,
+          "limit_source": null,
+          "total_unit": "byte",
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 60,
+              "peak": 45000000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "out",
+              "average": 14400000.0,
+              "total": 1620000000.0,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 60,
+              "peak": 47250000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "out",
+              "average": 15120000.0,
+              "total": 6804000000.0,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 60,
+              "peak": 49500000.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "out",
+              "average": 5702400.0,
+              "total": 61585920000.0,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "unread": {
+                "code": "timeout",
+                "api": "nettopo:deadline",
+                "message": null
+              }
+            },
+            {
+              "minutes": 43200,
+              "step_seconds": 300,
+              "peak": 54000000.0,
+              "peak_at": "2026-01-01T22:00:00Z",
+              "peak_direction": "out",
+              "average": 9720000.0,
+              "total": 3149280000000.0,
+              "covered_seconds": 2592000,
+              "computed_at": "2026-01-01T22:09:05Z",
+              "refresh_unread": {
+                "code": "timeout",
+                "api": "nettopo:deadline",
+                "message": null
+              }
+            },
+            {
+              "minutes": 129600,
+              "pending": true
+            }
+          ]
+        },
+        {
+          "measure": "packet_rate",
+          "kind": "rate",
+          "unit": "packet_per_second",
+          "limit": null,
+          "limit_source": null,
+          "total_unit": "packet",
+          "windows": [
+            {
+              "minutes": 15,
+              "step_seconds": 60,
+              "peak": 7700.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "out",
+              "average": 2464.0,
+              "total": 2217600.0,
+              "covered_seconds": 900,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 60,
+              "step_seconds": 60,
+              "peak": 8085.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "out",
+              "average": 2587.2,
+              "total": 9313920.0,
+              "covered_seconds": 3600,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 1440,
+              "step_seconds": 60,
+              "peak": 8470.0,
+              "peak_at": "2026-01-02T03:08:00Z",
+              "peak_direction": "out",
+              "average": 2710.4,
+              "total": 234178560.0,
+              "covered_seconds": 86400,
+              "computed_at": "2026-01-02T03:09:05Z"
+            },
+            {
+              "minutes": 10080,
+              "unread": {
+                "code": "timeout",
+                "api": "nettopo:deadline",
+                "message": null
+              }
+            },
+            {
+              "minutes": 43200,
+              "step_seconds": 300,
+              "peak": 9240.0,
+              "peak_at": "2026-01-01T22:00:00Z",
+              "peak_direction": "out",
+              "average": 1663.2,
+              "total": 4311014400.0,
+              "covered_seconds": 2592000,
+              "computed_at": "2026-01-01T22:09:05Z",
+              "refresh_unread": {
+                "code": "timeout",
+                "api": "nettopo:deadline",
+                "message": null
+              }
+            },
+            {
+              "minutes": 129600,
+              "pending": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target_id": "vpc/111122223333/us-east-1/vpc-0rel1234abcd0001",
+      "measures": [
+        {
+          "measure": "vpc_network_acls",
+          "kind": "count",
+          "unit": "count",
+          "limit": 200,
+          "limit_source": "default_quota",
+          "quota_code": "L-B4A6D682",
+          "limit_reason": {
+            "code": "access_denied",
+            "api": "servicequotas:GetServiceQuota",
+            "message": null
+          },
+          "limit_read_at": "2026-01-02T02:39:05Z",
+          "limit_scope": "resource",
+          "now": {
+            "used": 1
+          }
+        },
+        {
+          "measure": "vpc_route_tables",
+          "kind": "count",
+          "unit": "count",
+          "limit": 200,
+          "limit_source": "default_quota",
+          "quota_code": "L-589F43AA",
+          "limit_pending": true,
+          "limit_scope": "resource",
+          "now": {
+            "used": 4
+          }
+        },
+        {
+          "measure": "vpc_subnets",
+          "kind": "count",
+          "unit": "count",
+          "limit": 200,
+          "limit_source": "account_quota",
+          "quota_code": "L-407747CB",
+          "limit_read_at": "2026-01-01T07:09:05Z",
+          "limit_scope": "resource",
+          "now": {
+            "used": 6
+          }
+        }
+      ]
+    }
+  ],
+  "utilization_plan": {
+    "level": "over_budget",
+    "round_cycles": 24,
+    "budget_seconds": 41.5
+  }
+}

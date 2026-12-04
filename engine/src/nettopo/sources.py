@@ -2,6 +2,34 @@
 
 Do not read log content. Record unknown and a reason if configuration
 cannot be checked. Store log query settings in SourceScan.flow_logs.
+
+This is ADR 0009 D4, first stage: detection only. A customer may or may not
+have turned on flow logs, Container Insights and similar sources. When they
+are on they feed a more precise verdict; when they are off the screen must say
+that only metric-based results were derived (user direction 2026-09-24). This
+module produces the evidence for that sentence.
+
+Every call here is `Describe*`/`List*` and reads 0 bytes of data (ADR 0009,
+cost section). Therefore:
+
+- `used` is always false here. This module does not judge. Turning `used` on
+  by reading VPC flow logs belongs to the reader `flowlogs.py` and to
+  `observe`, and is off by default. The schema enforces
+  `state=on and used=false => why required`, so the reason is attached in one
+  place, `_NOT_READ_BY_KIND`. Without a reason the screen shows "evidence not
+  read" but cannot tell the customer what to fix (open a bucket policy, or
+  nothing because the tool does not read that source yet).
+- It never recommends turning a source on and never turns one on
+  (invariant 1, ADR 0009 D7).
+
+Flow logs come back with their full configuration per log (`FlowLog`) in
+`SourceScan.flow_logs`; the reader decides from that alone whether and how to
+read (ADR 0009 D2-4). `to_list()` does not know this list, so a document whose
+reader is off carries none of it (ADR 0008 "D4b revision" 12.2).
+
+Never record "unknown" as "off". A denied detection is `unknown` plus a
+reason. Recording it as off makes the screen tell the customer to turn on
+something they already turned on.
 """
 
 from __future__ import annotations
@@ -11,9 +39,15 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from .deadline import DEADLINE_API, DEADLINE_TEXT, Deadline, DeadlineReached, open_step
 from .model import Scope, Snapshot
 from .services.base import ClientFactory, classify, pages
 
+# The canonical vocabulary is not this file but the ADR 0009 D4 adoption table
+# and `$defs/source.kind` in `schema/observation.schema.json`.
+# `schema/tests/test_observation_schema.py::test_source_kind_enum_matches_adr9`
+# enforces that the two agree, and `test_sources.py` checks that this module
+# emits all eight.
 VPC_FLOW_LOG = "vpc_flow_log"
 TGW_FLOW_LOG = "tgw_flow_log"
 LOG_DELIVERY = "log_delivery"
@@ -42,8 +76,15 @@ UNIT: dict[str, str] = {
     TGW_FLOW_LOG: "transit_gateway",
     VPC_FLOW_LOG: "vpc",
     VPN_TUNNEL_BGP_LOG: "vpn_connection",
+    # log_delivery is account-level wiring and has no denominator, so it gets
+    # no scope (ADR 0009 D2).
 }
 
+# Reason for a source that is on but was not used for the verdict. This covers
+# only rows that did not go through the reader; rows whose flow logs were read
+# get a per-log reason from the reader (`observe._merge_flow_log_sources`).
+# VPC flow logs can now be read by the tool, so saying "detection only" would be
+# false; instead name the switch that turns reading on.
 _NOT_READ_BY_KIND: dict[str, str] = {
     TGW_FLOW_LOG: (
         "흐름 로그 읽기를 켜지 않았다 — 켜면 TGW 어태치먼트 선의 흐름을 이 로그의 왕복 기록으로 확인한다"
@@ -56,6 +97,11 @@ _NOT_READ_BY_KIND: dict[str, str] = {
 }
 _NOT_READ = "이 버전은 이 출처를 탐지만 한다 — 읽기는 다음 단계(ADR 0009 2차)"
 
+# The 14 fields of the default VPC flow log format (v2). If every declared field
+# is in this set, the log uses the default format, which has no `traffic-path`
+# to name a segment (ADR 0009 D4: `traffic-path`, `pkt-srcaddr` and similar are
+# custom-format only). Claiming that "flow logs are on" alone proves a segment
+# would be false.
 V2_FIELDS: tuple[str, ...] = (
     "version",
     "account-id",
@@ -73,6 +119,11 @@ V2_FIELDS: tuple[str, ...] = (
     "log-status",
 )
 
+# Fields the reader needs to pair up round trips. Canonical source: the
+# "required fields (4.3)" line under the combination table in ADR 0008
+# "D4b revision" (`test_sources.py` compares against that line). `subnet-id` is
+# not here: without it subnet lines cannot be attributed, but peering lines are
+# still proven (`subnet_unattributable`, combination table 1.1).
 REQUIRED_FIELDS: tuple[str, ...] = (
     "interface-id",
     "srcaddr",
@@ -86,6 +137,10 @@ REQUIRED_FIELDS: tuple[str, ...] = (
     "traffic-path",
 )
 
+# Fields needed to read TGW flow logs (ADR 0008 "D4c" item 3). The default
+# format (36 fields) has all of them; they are `fields_missing` only when a
+# custom format drops them. `action` does not exist in TGW records (dropped
+# packets are counted by `packets-lost-*`).
 TGW_REQUIRED_FIELDS: tuple[str, ...] = (
     "tgw-attachment-id",
     "tgw-pair-attachment-id",
@@ -98,6 +153,9 @@ TGW_REQUIRED_FIELDS: tuple[str, ...] = (
     "log-status",
 )
 
+# Prefix of the logged target id -> level (vocabulary of `resources[].level`).
+# The order is the rule: `tgw-attach-` must come before `tgw-`, otherwise an
+# attachment log is read as a TGW log.
 _LEVELS: tuple[tuple[str, str], ...] = (
     ("tgw-attach-", "transit_gateway_attachment"),
     ("tgw-", "transit_gateway"),
@@ -107,6 +165,9 @@ _LEVELS: tuple[tuple[str, str], ...] = (
 )
 VPC_LEVELS = frozenset({"network_interface", "subnet", "vpc"})
 
+# Count only the `logType` values of `logs:DescribeDeliverySources` that are
+# usable for network observation. Counting all of them would let a single
+# Lambda log delivery claim that evidence exists.
 NETWORK_LOG_TYPES = frozenset(
     {"ALB_ACCESS_LOGS", "EVENT_LOGS", "FLOW_LOGS", "NLB_ACCESS_LOGS", "WAF_LOGS"}
 )
@@ -114,7 +175,6 @@ NETWORK_LOG_TYPES = frozenset(
 
 @dataclass(frozen=True, slots=True)
 class Source:
-
     """Store a log source's configuration state and observation use.
 
     kind: Log source type
@@ -125,7 +185,11 @@ class Source:
     total_ids: Total targets whose configuration is compared
     detail: Additional configuration details
     why: Reason configuration or log use could not be determined
+
+    Sorting and serialization happen only in `SourceScan.to_list()`
+    (invariant 2).
     """
+
     kind: str
     state: str
     used: bool = False
@@ -150,6 +214,8 @@ class Source:
         if self.detail is not None:
             doc["detail"] = self.detail
         why = self.why
+        # A source that is on but unused must carry a reason (schema allOf).
+        # Without one the whole document violates the schema.
         if why is None and self.state == "on" and not self.used:
             why = _NOT_READ_BY_KIND.get(self.kind, _NOT_READ)
         if why is not None:
@@ -176,6 +242,15 @@ class FlowLog:
     delivered: Whether log delivery succeeded
     account_id: Account where flow log settings were queried
     region: Region where flow log settings were queried
+
+    Only ACTIVE logs are kept. This is the only input of the reader.
+    `destination` is a log group name or a bucket ARN, which are identifiers:
+    never export it to artifacts, the screen or commits. That is why it is
+    also excluded from `repr` (so it does not appear in test failure output).
+    `vpc_id` is None for ENI-level logs, TGW logs, and subnets the structure
+    does not have. `fields` keeps the declared order because S3 header lines
+    and CloudWatch Logs messages are split in that order. `file_format` is
+    plain-text (S3 only; Parquet logs are dropped during detection).
     """
 
     id: str
@@ -185,9 +260,7 @@ class FlowLog:
     traffic_type: str | None = None
     destination_type: str = ""
     destination: str | None = field(default=None, repr=False)
-    fields: tuple[
-        str, ...
-    ] = ()
+    fields: tuple[str, ...] = ()
     file_format: str | None = None
     hive: bool = False
     per_hour: bool = False
@@ -204,6 +277,10 @@ class SourceScan:
     scanned: Whether log source configuration was queried
     found: Configuration state by log source type
     flow_logs: Flow log settings for reading actual records
+
+    `observe.build_observation` writes `sources[]` from this alone.
+    `flow_logs` is never serialized (see the module docstring) and is sorted
+    by (account, region, id) (invariant 2).
     """
 
     scanned: bool
@@ -212,31 +289,54 @@ class SourceScan:
 
     @classmethod
     def not_scanned(cls) -> SourceScan:
+        """Detection did not run at all; the result is an empty array.
+
+        An empty array does not mean "everything is off" (schema `$comment`).
+        The screen must not show the pill in this case because there is no
+        basis to say anything is off.
+        """
         return cls(scanned=False)
 
     def to_list(self) -> list[dict[str, Any]]:
         return [s.to_dict() for s in sorted(self.found, key=lambda s: s.kind)]
 
 
+# ---- Resource population (denominator) ---------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
 class _Population:
+    """Resources the structure snapshot saw at one (account, region): the
+    denominator of the scope.
+
+    The denominator is not counted again here; the count from layer one is
+    reused. Counting separately would let the 7 in "3 of 7 VPCs" differ from
+    the VPC count on the screen, and nobody could tell which one is right.
+    """
 
     vpc: int = 0
     transit_gateway: int = 0
+    # Subnet -> its VPC (both native ids). This is how subnet-level flow logs
+    # are counted as VPCs (ADR 0009 D2-4). It is per region: a shared VPC subnet
+    # node sits under the owner account, but a participant account log can
+    # point at that subnet. Subnets missing from the structure are not here;
+    # their logs count as on, but no scope is written.
     subnet_vpc: Mapping[str, str] = field(default_factory=dict)
 
 
 def _population(
     snapshot: Snapshot,
 ) -> tuple[dict[tuple[str, str], _Population], dict[str, dict[str, str]]]:
+    """(Denominator per place, subnet -> VPC per region). Both use only what
+    layer one saw."""
     counts: dict[tuple[str, str], dict[str, int]] = {}
     subnets: dict[str, dict[str, str]] = {}
     for node in snapshot.nodes:
         if node.region is None:
             continue
         if node.type == "subnet":
+            # If the parent is not a VPC (layer one could not read the VPC and
+            # attached the subnet to the region), the VPC is unknown.
             parent = node.parent_id or ""
             if node.native_id and parent.startswith("vpc/"):
                 subnets.setdefault(node.region, {})[node.native_id] = parent.rsplit(
@@ -258,6 +358,7 @@ def _population(
     return places, subnets
 
 
+# ---- Detection result for one place (account, region) -------------------------
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,12 +366,26 @@ class _Cell:
     enabled: int
     total: int
     detail: str | None = None
+    # Whether the denominator can be trusted. If not, no scope is written:
+    # "3/0 VPCs" or "9/7 VPCs" cannot be read on screen, and forcing the
+    # denominator up to the numerator would claim resources that do not exist.
     trust_total: bool = True
+    # The on state could not be determined (the call succeeded but gave no
+    # answer). An EKS network policy log installed through Helm is invisible to
+    # the add-on API. Recording it as off tells a customer who already turned
+    # it on to turn it on (ADR 0009 D2). With a zero numerator this becomes
+    # `unknown`.
     undetermined: str | None = None
+    # Logs that are on but not counted in the numerator: ENI-level logs and
+    # subnet logs whose VPC is unknown. These alone still make the source
+    # `on`; recording off would tell the customer to turn on what is already
+    # on (ADR 0009 D2-4).
     finer_on: int = 0
     flow_logs: tuple[FlowLog, ...] = ()
 
 
+# One API at one place can fill several kinds (one flow log call yields both
+# VPC and TGW).
 _Scan = Callable[[Any, _Population], dict[str, _Cell]]
 
 
@@ -292,6 +407,13 @@ def is_default_format(fields: tuple[str, ...]) -> bool:
 
     Ignore field order. A subset of the default fields also returns
     True.
+
+    Decide by the field set (ADR 0009 D2-4). `DescribeFlowLogs` returns the
+    default format as an expanded string too, so "is the format string empty"
+    is never true on a real account. Deciding that way would report default
+    format logs as "custom format missing required fields", and the customer
+    would go looking for a configuration mistake that does not exist. An
+    unknown format (empty tuple) is the AWS default, v2.
     """
     return frozenset(fields) <= frozenset(V2_FIELDS)
 
@@ -299,11 +421,15 @@ def is_default_format(fields: tuple[str, ...]) -> bool:
 def missing_fields(
     fields: tuple[str, ...], required: tuple[str, ...] = REQUIRED_FIELDS
 ) -> tuple[str, ...]:
+    """Required fields missing from the declaration, in `required` order
+    (default: VPC flow logs)."""
     have = frozenset(fields)
     return tuple(f for f in required if f not in have)
 
 
 def is_parquet(log: dict[str, Any]) -> bool:
+    """S3 Parquet logs are outside the spec (ADR 0008 "D4c" item 1). Detection
+    treats them as absent (they are not counted as on either)."""
     options = log.get("DestinationOptions") or {}
     return (log.get("LogDestinationType") or "").lower() == "s3" and str(
         options.get("FileFormat") or ""
@@ -347,6 +473,19 @@ def _config(log: dict[str, Any], level: str, vpc_id: str | None) -> FlowLog:
 
 
 def _flow_logs(client: Any, pop: _Population) -> dict[str, _Cell]:
+    """One `ec2:DescribeFlowLogs` fills both VPC and TGW, and returns the
+    configuration of each log.
+
+    "On" is not just `FlowLogStatus == ACTIVE`: if delivery is broken, absent
+    records do not mean absent traffic (ADR 0009 D1-1 condition 1). So
+    delivery failures are written to `detail`. The on count still uses ACTIVE
+    (the customer did turn it on); whether it is usable is for the reader.
+
+    VPCs are counted from VPC-level and subnet-level logs (subnet -> VPC comes
+    from the structure, ADR 0009 D2-4). The old code counted only the `vpc-`
+    prefix and told customers who enabled subnet or ENI logs that logs were
+    off.
+    """
     logs = pages(client, "describe_flow_logs", "FlowLogs")
     vpc_ids: set[str] = set()
     tgw_ids: set[str] = set()
@@ -380,10 +519,15 @@ def _flow_logs(client: Any, pop: _Population) -> dict[str, _Cell]:
         elif level == "network_interface":
             eni_ids.add(resource_id)
         elif level == "transit_gateway_attachment":
+            # A flow log on an attachment still means TGW flow logs are on, but
+            # this response does not say which TGW it belongs to, so the
+            # denominator cannot be trusted.
             attachment_ids.add(resource_id)
         else:
             tgw_ids.add(resource_id)
         config = _config(log, level, vpc_id)
+        # The TGW default format covers v2 to v6, so no format warning is needed
+        # (ADR 0009 D4). Only the VPC family is counted.
         if kind == VPC_FLOW_LOG:
             if is_default_format(config.fields):
                 default_format += 1
@@ -448,6 +592,13 @@ def _flow_logs(client: Any, pop: _Population) -> dict[str, _Cell]:
 
 
 def _delivery_sources(client: Any, _pop: _Population) -> dict[str, _Cell]:
+    """`logs:DescribeDeliverySources` shows the account observation wiring
+    with 0 bytes of logs.
+
+    S2S VPN and Resolver query logs use the V1 delivery model and do not show
+    up here (ADR 0009 D4). Their absence here must not be read as off, so those
+    two are detected separately through their own APIs.
+    """
     found = pages(client, "describe_delivery_sources", "deliverySources")
     matched = sorted(
         {
@@ -456,16 +607,26 @@ def _delivery_sources(client: Any, _pop: _Population) -> dict[str, _Cell]:
             if (src.get("logType") or "").upper() in NETWORK_LOG_TYPES
         }
     )
+    # No denominator: there is no standard for how many deliveries there
+    # should be.
     return {
         LOG_DELIVERY: _Cell(len(matched), 0, ", ".join(matched) if matched else None)
     }
 
 
 def _ecs_clusters(client: Any, _pop: _Population) -> dict[str, _Cell]:
+    """Container Insights. Not used for segment verdicts (ADR 0009 D4: both
+    the metric dimensions and the performance logs have zero fields naming
+    the other side). It only goes as far as saying an endpoint is alive.
+    """
     arns = pages(client, "list_clusters", "clusterArns")
     if not arns:
+        # Zero clusters is "not applicable", not off; the zero denominator
+        # says so. Recording `unknown` would show an "evidence not confirmed"
+        # warning to customers who do not use ECS.
         return {CONTAINER_INSIGHTS: _Cell(0, 0)}
     enabled = 0
+    # DescribeClusters takes 100 clusters at once.
     for start in range(0, len(arns), 100):
         described = client.describe_clusters(clusters=arns[start : start + 100])
         for cluster in described.get("clusters", []):
@@ -485,6 +646,13 @@ def _eks_network_policy(client: Any, _pop: _Population) -> dict[str, _Cell]:
     Record the cluster's setting as unknown if add-on configuration
     cannot be
     read.
+
+    `eks:DescribeCluster` -> `logging.clusterLogging[].types` never shows it
+    (that list has only the five control plane types); the VPC CNI add-on
+    configuration has to be read (ADR 0009 D4). Without the add-on it may be
+    a Helm install, so the state is unknown, not off. Such clusters are left
+    out of the numerator and noted in `detail`, because there is no field for
+    a per-place `unknown`.
     """
     names = pages(client, "list_clusters", "clusters")
     if not names:
@@ -528,6 +696,10 @@ def _eks_network_policy(client: Any, _pop: _Population) -> dict[str, _Cell]:
 
 
 def _instances(client: Any, _pop: _Population) -> dict[str, _Cell]:
+    """Detailed monitoring. When it is off the resolution is 5 minutes, so
+    layer two must query with `period=300` (ADR 0008 D6). This is the only
+    source whose on/off state changes the precision of the verdict.
+    """
     reservations = pages(client, "describe_instances", "Reservations")
     total = 0
     enabled = 0
@@ -542,6 +714,13 @@ def _instances(client: Any, _pop: _Population) -> dict[str, _Cell]:
 
 
 def _vpn_connections(client: Any, _pop: _Population) -> dict[str, _Cell]:
+    """There are two switches and both are off by default (`LogEnabled`,
+    `BgpLogEnabled`).
+
+    Only the BGP log gives the prefix, peer and `DENIED due to` of the VPN
+    segment; with only the tunnel log on, both ends of the segment are still
+    unknown. So "on" counts the tunnel log, and BGP goes to `detail`.
+    """
     connections = pages(client, "describe_vpn_connections", "VpnConnections")
     total = 0
     enabled = 0
@@ -568,12 +747,19 @@ def _vpn_connections(client: Any, _pop: _Population) -> dict[str, _Cell]:
 
 
 def _resolver_endpoints(client: Any, _pop: _Population) -> dict[str, _Cell]:
+    """The fourth pair metric axis (ADR 0009 first stage, bonus). The
+    `EndpointID` + `TargetNameServerIP` dimensions directly name the segment
+    between the outbound resolver and on-premises DNS. Off by default, and
+    turning it on is outside our permissions.
+    """
     endpoints = pages(client, "list_resolver_endpoints", "ResolverEndpoints")
     live = [e for e in endpoints if (e.get("Status") or "") != "DELETING"]
     enabled = sum(1 for e in live if e.get("TargetNameServerMetricsEnabled"))
     return {RESOLVER_TARGET_NS_METRICS: _Cell(enabled, len(live))}
 
 
+# (service, API name written in the permission docs, scan function). The order
+# must be fixed for determinism.
 PROBES: tuple[tuple[str, str, _Scan], ...] = (
     ("ec2", "ec2:DescribeFlowLogs", _flow_logs),
     ("ec2", "ec2:DescribeInstances", _instances),
@@ -584,6 +770,15 @@ PROBES: tuple[tuple[str, str, _Scan], ...] = (
     ("route53resolver", "route53resolver:ListResolverEndpoints", _resolver_endpoints),
 )
 
+# The policy needs more actions than `PROBES` lists. A `PROBES` name is the one
+# representative API used to explain a failure to people, but ECS and EKS use
+# different actions for list and describe, and without both the detection is
+# denied entirely. If that difference lived only outside the code (docs, CFN),
+# the screen would show this: the customer redeploys stack B and the top pill
+# still says "evidence not confirmed for 8 kinds", because two actions are
+# missing from the policy. `test_sources.py` checks this list against the
+# section 1-4 table of `docs/required-permissions.md` and against
+# `infra/stack-b-member-role.yaml`.
 REQUIRED_ACTIONS: tuple[str, ...] = (
     "ec2:DescribeFlowLogs",
     "ec2:DescribeInstances",
@@ -596,6 +791,8 @@ REQUIRED_ACTIONS: tuple[str, ...] = (
     "route53resolver:ListResolverEndpoints",
 )
 
+# The kinds each scan fills; on failure we must know which kinds become
+# `unknown`.
 _FILLS: dict[str, tuple[str, ...]] = {
     "_flow_logs": (VPC_FLOW_LOG, TGW_FLOW_LOG),
     "_instances": (EC2_DETAILED_MONITORING,),
@@ -607,8 +804,19 @@ _FILLS: dict[str, tuple[str, ...]] = {
 }
 
 
+PHASE_SOURCES = "sources"
+
+
+class _Cut(Exception):
+    """The time safety net cut before this probe. Takes the same branch as the backstop."""
+
+
 def detect_sources(
-    scope: Scope, client_factory: ClientFactory, *, snapshot: Snapshot
+    scope: Scope,
+    client_factory: ClientFactory,
+    *,
+    snapshot: Snapshot,
+    deadline: Deadline | None = None,
 ) -> SourceScan:
     """Query log configuration by account and region and return source
     states.
@@ -619,9 +827,18 @@ def detect_sources(
     snapshot: Collected resources used for target counts and
         configuration
 
-    Do not read log content. Keep query failures distinct from disabled
-    logs.
+    Do not read log content. Every call is `Describe*`/`List*`: free, 0 bytes of data.
+    Keep query failures distinct from disabled logs.
     Store settings needed to read flow logs in SourceScan.flow_logs.
+
+    Failures come per kind x location. A denial at one location does not invalidate the others,
+    so it does not abort (invariant 4). If any location is on, the state is `on`; if none is on
+    and there were failures, `unknown`; otherwise `off`.
+
+    `deadline` = time safety net (ADR 0011 D12, plan §6.4); one (location, probe) is the unit.
+    If there is no time left (or the backstop fires inside that probe), that probe to the end is
+    "unknown" (+ the deadline reason), the same shape as a probe denial. Never record it as
+    "off" (ADR 0009 D2).
     """
     population, subnets = _population(snapshot)
     enabled: dict[str, int] = {}
@@ -630,10 +847,14 @@ def detect_sources(
     total: dict[str, int] = {}
     distrusted: set[str] = set()
     notes: dict[str, list[str]] = {}
+    # kind -> (api, message) of the first failure
     failures: dict[str, tuple[str, str]] = {}
     failed_cells: dict[str, int] = {}
+    # Reason for places where the call succeeded but on/off could not be
+    # determined; with a zero numerator this becomes `unknown`.
     undetermined: dict[str, str] = {}
 
+    unit = 0
     for account_id in sorted(scope.account_ids):
         for region in sorted(scope.regions):
             pop = population.get(
@@ -641,11 +862,29 @@ def detect_sources(
             )
             for service, api, scan in PROBES:
                 kinds = _FILLS[scan.__name__]
+                allowed = open_step(
+                    deadline,
+                    PHASE_SOURCES,
+                    unit,
+                    0.0 if deadline is None else deadline.needs.call_s,
+                )
+                unit += 1
                 try:
+                    if not allowed:
+                        raise _Cut
                     client = client_factory(account_id, region, service)
                     result = scan(client, pop)
-                except Exception as exc:  # noqa: BLE001
-                    # Leave the source state unknown if the query fails.
+                except (DeadlineReached, _Cut) as cut:
+                    if deadline is None:
+                        raise
+                    if isinstance(cut, DeadlineReached):
+                        deadline.cut(PHASE_SOURCES, unit - 1)
+                    for kind in kinds:
+                        failed_cells[kind] = failed_cells.get(kind, 0) + 1
+                        failures.setdefault(kind, (DEADLINE_API, DEADLINE_TEXT))
+                    continue
+                except Exception as exc:  # noqa: BLE001 — a failed probe is "unknown"
+                    # Leave the source state unknown if the query fails. This is a normal path.
                     _, reason = classify(exc, api)
                     for kind in kinds:
                         failed_cells[kind] = failed_cells.get(kind, 0) + 1
@@ -675,10 +914,15 @@ def detect_sources(
         if on_count > 0 or finer.get(kind, 0) > 0:
             state, why = "on", None
         elif kind in failures:
+            # Detection was denied: the first reason for "unknown". A permission
+            # problem is something the customer can fix.
             api, message = failures[kind]
             state = "unknown"
             why = f"{api}: {message}"
         elif kind in undetermined:
+            # The call succeeded but there was no field to decide on (EKS via
+            # Helm). Writing `off` here tells a customer who already turned it
+            # on to turn it on (ADR 0009 D2).
             state, why = "unknown", undetermined[kind]
         else:
             state, why = "off", None
@@ -686,6 +930,12 @@ def detect_sources(
             detail = "; ".join(
                 filter(None, [detail, f"{failed_cells[kind]}개 자리에서 탐지 실패"])
             )
+        # A scope may be written only when: there is a unit (not account-level
+        # wiring); detection succeeded (an `unknown` "0/7" reads as "all 7 are
+        # off"); the denominator is not smaller than the numerator (layer one
+        # may have missed the resource); the denominator is trusted; and when
+        # on, the counted units are not zero (with only ENI-level logs it would
+        # read "on 0/7 VPCs", ADR 0009 D2-4).
         show_scope = (
             unit is not None
             and state != "unknown"

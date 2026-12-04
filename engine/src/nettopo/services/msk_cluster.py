@@ -1,8 +1,27 @@
-"""Collect provisioned and serverless MSK network configuration.
+"""Collect provisioned and serverless MSK network configuration (contract
+seam 2, schema 2.9.0).
 
-Record placement in subnet_ids and query provisioned broker ENIs through
-ListNodes. Record broker query failures in partial_reasons rather than
-using a count of zero.
+One card is one cluster (one `ListClustersV2` item, provisioned or
+serverless). Brokers are not cards. Broker ENIs are an attribute of the
+cluster (`broker_eni_ids`). When a load balancer IP target is one of
+those ENIs, pass 3 links it to this card by ENI ID (`lb_targets.py`), not
+by parsing the ENI description text.
+
+The response has no VPC (same as ASG and ECS). It only gives client
+subnets (`BrokerNodeGroupInfo.ClientSubnets`, or `VpcConfigs[].SubnetIds`
+for serverless). So the parent is the region, and placement goes in
+subnet_ids. The renderer finds the VPC from the subnets. That is not
+invented data, because the subnets name their VPC.
+
+Follow-up call: `ListNodes` per provisioned cluster (broker ENI IDs).
+If it is denied, only that cluster is marked partial. The configured
+subnets stay, and the broker ENI key is absent, so load balancer lines
+cannot be drawn. Record the failure in partial_reasons rather than
+using a count of zero. Serverless clusters do not expose brokers to the
+customer, so do not ask.
+
+Do not store state as an attribute. `State` goes out only through the
+state probe (`state`).
 """
 
 from __future__ import annotations
@@ -22,6 +41,9 @@ _BROKERS = "_Brokers"
 
 def enrich(client: Any, items: list[Fetched]) -> list[Fetched]:
     """Query broker ENIs for provisioned clusters through ListNodes.
+
+    A denial is recorded only as a reason on that cluster. The item itself
+    is kept.
 
     client: boto3 client for this service
     items: Fetched items from the listing API
@@ -68,6 +90,8 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
         )
         brokers = item.get(_BROKERS)
         if brokers is not None:
+            # Read succeeded: sorted broker ENI IDs. If the read failed the key
+            # is absent, because zero brokers is not the same as not read.
             attributes["broker_eni_ids"] = _sorted(
                 b.get("AttachedENIId") for b in brokers
             )
@@ -100,6 +124,7 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
 
 
 def state(item: dict[str, Any]) -> str | None:
+    """State probe, used only by the state layer (`Service.state`)."""
     value = item.get("State")
     return str(value) if value else None
 

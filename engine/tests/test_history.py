@@ -438,7 +438,7 @@ def test_the_schema_refuses_a_shape_on_rows_that_are_still_there():
 
 
 def test_losing_permission_is_not_recorded_as_deletion():
-    """🔴 S4 가 막으려는 제품 결함(실측 근거 `observe.py:590`·`:613`).
+    """🔴 S4 가 막으려는 제품 결함(실측 근거 `observe.py:681`·`:613`).
 
     사람이 겪는 일: 어제까지 읽히던 NAT 게이트웨이의 권한이 오늘 빠졌다. 관측 문서에는 그 종류의
     항목이 **아예 없다** — 지워진 것과 바이트가 같다. 단순 차분이면 화면에 「NAT 게이트웨이 2개
@@ -461,7 +461,7 @@ def test_losing_permission_is_not_recorded_as_deletion():
     assert after["changes"] == []
     # NAT 2개(살아 있는 것 + 생성에 실패한 것) + **그 NAT 로 가는 경로 1개**. 🔴 경로가 같이 빠지는
     # 것이 이 검사가 처음 잡은 결함이다(2026-09-24): 경로는 route_table 응답에서 나오고 그 종류는
-    # 읽혔는데, `collect` 가 끝점을 못 찾아 선을 아예 만들지 않는다(`collect.py:291`). 엣지를 만든
+    # 읽혔는데, `collect` 가 끝점을 못 찾아 선을 아예 만들지 않는다(`collect.py:385`). 엣지를 만든
     # 응답만 물으면 「경로 1건 삭제」가 목록에 적힌다 — 화면에서는 「NAT 로 가는 길이 끊겼다」다.
     assert report.unread == 3, report
     assert report.excluded == 3 and report.out_of_scope == 0

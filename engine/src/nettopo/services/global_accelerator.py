@@ -1,7 +1,45 @@
-"""Collect standard Global Accelerator configuration in us-west-2.
+"""Collect standard Global Accelerator configuration in us-west-2
+(contract seam 2, schema 2.10.0, ADR 0002 section 12-5). This is the
+fourth global resource type.
 
-Resolve ALB, NLB, instance, and EIP endpoints from the full collection.
-Record unresolved endpoints and reasons in unresolved_endpoints.
+It follows the global convention set by CloudFront (see the
+`cloudfront.py` module docstring): the region slot of the ID is
+`GLOBAL`, `region` is null, the parent is the account node, and the ID
+is the same from every pair, so the first one met is kept.
+
+The API exists only in us-west-2. AWS documents that Global Accelerator
+is a global service but its API is called only through the US West
+(Oregon) Region endpoint. So `Spec.region = "us-west-2"`: whatever the
+collection region is, the client is created in that region
+(`collect._fetch`, measured by `test_relations_d.py`). IAM is also a
+separate statement in stack B (`ReadGlobalAccelerator` with
+`aws:RequestedRegion` = us-west-2). If it were inside the collection
+region condition statement, a customer who did not select us-west-2
+would get "no permission" for every accelerator (same problem as
+CloudFront, issue 42).
+
+Edge `accelerator_endpoint` (accelerator to endpoint, directed):
+`ListListeners`, then `ListEndpointGroups` per listener, then
+`EndpointDescriptions[].EndpointId` of each endpoint group (one region):
+- ALB and NLB ARN: that load balancer (account, region, and name from
+  the ARN, `EdgeDraft.by_id`).
+- `i-...`: EC2 (instance ID index).
+- `eipalloc-...`: the owner of that Elastic IP (pass 3
+  `collect._via_eip`; an EIP is not a card but a row in the details
+  panel of its owner).
+The same target gets one line (`listener_ports`, `endpoint_region`).
+Unresolved endpoints are not invented. They are recorded in
+unresolved_endpoints as "<ref> <reason> <region>": a region or account
+outside the collection scope (`not_in_scope`; the screen says that
+adding this region to the scope would draw the line), not in this
+snapshot (`not_collected`, pass 3), an EIP that was collected but has
+no owner (`eip_no_owner`), or an unknown shape (`unknown_type`). Groups
+with zero endpoints remain in the attribute `empty_endpoint_regions`.
+
+Store configuration only. `Status` (deployment propagation, changes
+from moment to moment) and health (`HealthState`, belongs to the state
+layer) are not stored. Static IPs (anycast, public) are stored, for the
+details panel only.
 """
 
 from __future__ import annotations
@@ -67,9 +105,8 @@ def enrich(client: Any, items: list[Fetched]) -> list[Fetched]:
             reasons.append(classify(exc, LISTENERS_API)[1])
             out.append(Fetched(it.payload, tuple(reasons)))
             continue
-        eps: set[tuple[str, str, str]] = (
-            set()
-        )
+        # (region, endpoint ID, listener port text)
+        eps: set[tuple[str, str, str]] = set()
         ports: set[str] = set()
         empty: set[str] = set()
         failed = False
@@ -102,6 +139,8 @@ def enrich(client: Any, items: list[Fetched]) -> list[Fetched]:
                     for p in lp or [""]:
                         eps.add((region, eid, p))
         payload = {**it.payload, _PORTS: sorted(ports), _EMPTY: sorted(empty)}
+        # If any endpoint group was not read, the endpoint list is partial, so
+        # do not create the key (reasons only, no lines; invariant 4).
         if not failed:
             payload[_EPS] = sorted(eps)
         out.append(Fetched(payload, tuple(reasons)))
@@ -112,6 +151,7 @@ _LB_KIND = {"app": "alb", "net": "nlb", "gwy": "gwlb"}
 
 
 def _kind_of(eid: str) -> str:
+    """Map an endpoint ID to a kind string (scalar, for the details panel)."""
     if lb_ref(eid) is not None:
         res = str(eid).split(":", 5)[5].split("/")
         return _LB_KIND.get(res[1] if len(res) > 1 else "", "lb")
@@ -143,6 +183,11 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
     eps = item.get(_EPS)
     if eps is not None:
         attributes["endpoint_regions"] = _sorted(r for r, _, _ in eps)
+        # Registered targets per endpoint group, as "<region> <kind> <name or
+        # id>" (user request 2026-10-21). The details panel shows one line per
+        # region: drawn targets, the count and kind of targets in regions not
+        # collected, and targets not found. Kind is alb, nlb, or gwlb (from
+        # `app`, `net`, `gwy` in the ARN), ec2, eip, or unknown.
         attributes["endpoint_targets"] = _sorted(
             f"{region} {_kind_of(eid)} {(lb_ref(eid) or (None, None, eid))[2]}"
             for region, eid, _ in eps
@@ -183,7 +228,7 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
                     nid,
                     target,
                     ttype,
-                    True,
+                    True,  # accelerator forwards to that endpoint
                     {
                         "endpoint_type": v["kind"],
                         "endpoint_region": v["region"],

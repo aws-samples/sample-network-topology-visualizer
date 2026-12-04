@@ -20,9 +20,9 @@
   "properties": {
     "schema_version": {
       "description": "이 문서가 준수하는 스키마 버전. topology.schema.json 과 독립으로 올린다.",
-      "$comment": "1.0.0 으로 시작한다. topology 의 2.0.0 을 따라가지 않는 이유는 두 파일이 서로의 버전을 알 필요가 없기 때문이다 — 관측 계약만 깨지는 변경에 구조 픽스처를 마이그레이션하게 만들면, 무해한 변경을 피하려고 계약을 늘리지 않는 쪽으로 사람이 기울어진다. 짝을 맞추는 일은 run.topology_collected_at 이 한다. 🔴 올리는 규칙(1.1.0 에서 처음 적용): 선택 키·enum 값 추가 = minor(1.0.0 문서는 새 키 없이 그대로 유효하다) / 필수 키 추가·의미 변경·삭제 = major. 이력은 major 만 비교한다(engine/src/nettopo/history.py `_refusal()`) — minor 가 오르면 이전 문서와의 차분이 끊기지 않는다. const 이므로 생산자(engine/src/nettopo/observe.py 의 SCHEMA_VERSION)와 fixtures/observation/*.json 을 같은 커밋에서 올린다. 1.1.0 = 흐름 로그 판독기(ADR 0008 「D4b 개정」): layers.flow_log · observations[].by_subnet · sources[].resources · 피어링·IGW 행의 흐름 로그 근거. 1.2.0 = W3②(ADR 0006 「W3② LB 대상 상태」): observations[].targets. 1.3.0 = S5 2단계(ADR 0008 「D4c」): by_subnet 항목 status up(datapoints 0 = 「안 흐른다」) · 어태치먼트 선의 흐름 로그 근거(TGW 흐름 로그) · flow_log_evidence.datapoints 최소 0 — 1.2.0 문서는 그대로 유효하다. 1.4.0 = #27 사용률(ADR 0011 D7): layers.utilization · 최상위 utilization — 1.3.0 문서는 그대로 유효하다. 1.5.0 = 사용률을 모니터링과 떼어 냄(ADR 0011 D7 개정 2026-10-06): layers.utilization 이 layers.metric: true 를 더 요구하지 않는다(제약을 푼 것뿐 — 1.4.0 문서는 그대로 유효하다). 1.6.0 = DX VIF BGP 피어 수(ADR 0006 §O7 DX 행 · 2026-10-15): observations[].bgp — 1.5.0 문서는 그대로 유효하다. 1.7.0 = 접힌 반복의 시작(ADR 0006 결정 12 · 2026-10-15 고객 데모 발견): changes[].first_at · first_from(선택 키 — 1.6.0 문서는 그대로 유효하다). 1.8.0 = LB 대상 선(topology 2.7.0 `load_balancer_target` · ADR 0006 §O7 엣지 표): observations[].targets 를 그 선 행에도 둔다(그 선으로 묶인 등록들의 헬스 — 선택 키 · 1.7.0 문서는 그대로 유효하다). 1.10.0 = topology 2.9.0 의 수집 종류 4종(#114 · ElastiCache·Aurora/RDS 클러스터·OpenSearch·MSK)을 resource_type 에 더했다(enum 값 추가 — 1.8.0 문서는 그대로 유효하다 · 1.9.0 은 같은 날 병행한 배치 A 몫으로 비워 둔다). 1.9.0 = resource_type enum 에 `lambda_function` · `route53_hosted_zone`(topology 2.8.0 · 두 파일의 목록은 같아야 한다 — 관측은 Lambda 를 부르지 않는다 · enum 값 추가 = minor). 1.11.0 = resource_type enum 에 배치 D 수집 종류 5개(`elastic_ip` · `api_gateway` · `api_gateway_v2` · `rds_db_proxy` · `global_accelerator` · topology 2.10.0 · 관측은 다섯 다 부르지 않는다 — 상태 없음 · enum 값 추가 = minor). 1.12.0 = observations[].deleting(선택 키 · 사용자 결정 2026-10-21 QA C): 1층 값이 「지우는 중」인 행 = status none + deleting true · 이력은 그 전이를 적지 않는다 — 1.11.0 문서는 그대로 유효하다. 1.13.0 = utilization_window.no_points(선택 키 · #128 · 불변식 ④): 「값이 있을 때만 보내는」 지표가 기간 전체에 점을 하나도 보내지 않은 창 — 엔진이 0 을 적던 자리다. 그 창은 값(peak·average·sum)을 싣지 않는다(화면 「값 없음」) — 1.12.0 문서는 그대로 유효하다(그때의 0 은 빈 응답과 실제 0 을 가르지 못한 값이다). 1.14.0 = resource_type enum 에 #129 수집 종류 3개(`core_network` · `lattice_service_network` · `lattice_service` · topology 2.11.0 · 관측은 셋 다 부르지 않는다 — 상태 없음 · enum 값 추가 = minor) — 1.13.0 문서는 그대로 유효하다. 1.15.0 = observations[].targets 의 다섯 갈래(#137 · 선택 키): health_check_off · initial · draining · unused · other_unavailable — AWS TargetHealth.State(+ unavailable 은 Reason)로 센 「정상도 비정상도 아닌」 대상 · 판정은 바뀌지 않는다 — 1.14.0 문서는 그대로 유효하다(화면은 다섯이 없으면 옛 「그 밖」 문구를 쓴다). 1.16.0 = resource_type enum 에 WAF 웹 ACL 수집 종류 2개(`waf_web_acl` · `waf_web_acl_global` · topology 2.12.0 · ADR 0014 · 관측은 둘 다 부르지 않는다 — 상태 없음 · enum 값 추가 = minor) — 1.15.0 문서는 그대로 유효하다. format_parquet · reader_pending_tgw 는 엔진이 더 내지 않지만 enum 에 남긴다(지우면 major). 1.17.0: VPN 연결 행 `tunnels`(터널별 상태 — 콘솔 「터널 세부 정보」 · 사용자 결정 2026-10-24 · 선택 키 · 판정은 탐침이 접은 값 그대로). 1.18.0 = 사용률 → 사용량(사용자 결정 2026-10-26 「사용률은 말 그대로 사용량」 · ADR 0011 D3 개정): utilization_window.total(기간 합 · 선택 키) · utilization_measure.total_unit · includes(선택 키) · measure 에 invocations · requests · connections · unit 에 count_per_second(enum 값 추가) — 엔진은 통신량(rate)에 한도를 더 싣지 않고(limit null) ALB capacity 를 더 내지 않는다. 「값이 있을 때만 보내는」 사용량 지표의 빈 창은 no_points 가 아니라 0 이다(결정 ④ · events 는 그대로 no_points) — 1.17.0 문서는 그대로 유효하다(capacity·percent·aws_computed 는 enum 에 남긴다 — 지우면 major).",
+      "$comment": "1.0.0 으로 시작한다. topology 의 2.0.0 을 따라가지 않는 이유는 두 파일이 서로의 버전을 알 필요가 없기 때문이다 — 관측 계약만 깨지는 변경에 구조 픽스처를 마이그레이션하게 만들면, 무해한 변경을 피하려고 계약을 늘리지 않는 쪽으로 사람이 기울어진다. 짝을 맞추는 일은 run.topology_collected_at 이 한다. 🔴 올리는 규칙(1.1.0 에서 처음 적용): 선택 키·enum 값 추가 = minor(1.0.0 문서는 새 키 없이 그대로 유효하다) / 필수 키 추가·의미 변경·삭제 = major. 이력은 major 만 비교한다(engine/src/nettopo/history.py `_refusal()`) — minor 가 오르면 이전 문서와의 차분이 끊기지 않는다. const 이므로 생산자(engine/src/nettopo/observe.py 의 SCHEMA_VERSION)와 fixtures/observation/*.json 을 같은 커밋에서 올린다. 1.1.0 = 흐름 로그 판독기(ADR 0008 「D4b 개정」): layers.flow_log · observations[].by_subnet · sources[].resources · 피어링·IGW 행의 흐름 로그 근거. 1.2.0 = W3②(ADR 0006 「W3② LB 대상 상태」): observations[].targets. 1.3.0 = S5 2단계(ADR 0008 「D4c」): by_subnet 항목 status up(datapoints 0 = 「안 흐른다」) · 어태치먼트 선의 흐름 로그 근거(TGW 흐름 로그) · flow_log_evidence.datapoints 최소 0 — 1.2.0 문서는 그대로 유효하다. 1.4.0 = #27 사용률(ADR 0011 D7): layers.utilization · 최상위 utilization — 1.3.0 문서는 그대로 유효하다. 1.5.0 = 사용률을 모니터링과 떼어 냄(ADR 0011 D7 개정 2026-10-06): layers.utilization 이 layers.metric: true 를 더 요구하지 않는다(제약을 푼 것뿐 — 1.4.0 문서는 그대로 유효하다). 1.6.0 = DX VIF BGP 피어 수(ADR 0006 §O7 DX 행 · 2026-10-15): observations[].bgp — 1.5.0 문서는 그대로 유효하다. 1.7.0 = 접힌 반복의 시작(ADR 0006 결정 12 · 2026-10-15 고객 데모 발견): changes[].first_at · first_from(선택 키 — 1.6.0 문서는 그대로 유효하다). 1.8.0 = LB 대상 선(topology 2.7.0 `load_balancer_target` · ADR 0006 §O7 엣지 표): observations[].targets 를 그 선 행에도 둔다(그 선으로 묶인 등록들의 헬스 — 선택 키 · 1.7.0 문서는 그대로 유효하다). 1.10.0 = topology 2.9.0 의 수집 종류 4종(#114 · ElastiCache·Aurora/RDS 클러스터·OpenSearch·MSK)을 resource_type 에 더했다(enum 값 추가 — 1.8.0 문서는 그대로 유효하다 · 1.9.0 은 같은 날 병행한 배치 A 몫으로 비워 둔다). 1.9.0 = resource_type enum 에 `lambda_function` · `route53_hosted_zone`(topology 2.8.0 · 두 파일의 목록은 같아야 한다 — 관측은 Lambda 를 부르지 않는다 · enum 값 추가 = minor). 1.11.0 = resource_type enum 에 배치 D 수집 종류 5개(`elastic_ip` · `api_gateway` · `api_gateway_v2` · `rds_db_proxy` · `global_accelerator` · topology 2.10.0 · 관측은 다섯 다 부르지 않는다 — 상태 없음 · enum 값 추가 = minor). 1.12.0 = observations[].deleting(선택 키 · 사용자 결정 2026-10-21 QA C): 1층 값이 「지우는 중」인 행 = status none + deleting true · 이력은 그 전이를 적지 않는다 — 1.11.0 문서는 그대로 유효하다. 1.13.0 = utilization_window.no_points(선택 키 · #128 · 불변식 ④): 「값이 있을 때만 보내는」 지표가 기간 전체에 점을 하나도 보내지 않은 창 — 엔진이 0 을 적던 자리다. 그 창은 값(peak·average·sum)을 싣지 않는다(화면 「값 없음」) — 1.12.0 문서는 그대로 유효하다(그때의 0 은 빈 응답과 실제 0 을 가르지 못한 값이다). 1.14.0 = resource_type enum 에 #129 수집 종류 3개(`core_network` · `lattice_service_network` · `lattice_service` · topology 2.11.0 · 관측은 셋 다 부르지 않는다 — 상태 없음 · enum 값 추가 = minor) — 1.13.0 문서는 그대로 유효하다. 1.15.0 = observations[].targets 의 다섯 갈래(#137 · 선택 키): health_check_off · initial · draining · unused · other_unavailable — AWS TargetHealth.State(+ unavailable 은 Reason)로 센 「정상도 비정상도 아닌」 대상 · 판정은 바뀌지 않는다 — 1.14.0 문서는 그대로 유효하다(화면은 다섯이 없으면 옛 「그 밖」 문구를 쓴다). 1.16.0 = resource_type enum 에 WAF 웹 ACL 수집 종류 2개(`waf_web_acl` · `waf_web_acl_global` · topology 2.12.0 · ADR 0014 · 관측은 둘 다 부르지 않는다 — 상태 없음 · enum 값 추가 = minor) — 1.15.0 문서는 그대로 유효하다. format_parquet · reader_pending_tgw 는 엔진이 더 내지 않지만 enum 에 남긴다(지우면 major). 1.17.0: VPN 연결 행 `tunnels`(터널별 상태 — 콘솔 「터널 세부 정보」 · 사용자 결정 2026-10-24 · 선택 키 · 판정은 탐침이 접은 값 그대로). 1.18.0 = 사용률 → 사용량(사용자 결정 2026-10-26 「사용률은 말 그대로 사용량」 · ADR 0011 D3 개정): utilization_window.total(기간 합 · 선택 키) · utilization_measure.total_unit · includes(선택 키) · measure 에 invocations · requests · connections · unit 에 count_per_second(enum 값 추가) — 엔진은 통신량(rate)에 한도를 더 싣지 않고(limit null) ALB capacity 를 더 내지 않는다. 「값이 있을 때만 보내는」 사용량 지표의 빈 창은 no_points 가 아니라 0 이다(결정 ④ · events 는 그대로 no_points) — 1.17.0 문서는 그대로 유효하다(capacity·percent·aws_computed 는 enum 에 남긴다 — 지우면 major). 1.19.0 = 사용량 계산 예산(ADR 0006 O14 · ADR 0011 D8~D12 · 사용자 승인 2026-11-30): 최상위 utilization_plan(선택 — 단계 · 한 바퀴 주기 수 · 예산 초) · utilization_window 의 pending(계산 중 · 긴 묶음만) · over_budget(규모 초과) · unread(이 창만 못 읽음 — 시간 안전망이 끊은 칸 = timeout · nettopo:deadline) · coarsened(1주를 5분 단위로) · refresh_unread(이월한 긴 칸을 다시 계산하지 못함) · utilization_measure 의 limit_pending(계정 한도 확인 중) · limit_read_at(한도를 읽은 시각) — 전부 선택 키이고 창의 required 는 「계산됨」 갈래로 옮겼다(제약을 푼 쪽 — 1.18.0 문서는 그대로 유효하다). 창 한 칸 = 계산됨 · pending · over_budget · unread 중 정확히 하나(oneOf) · 값 없는 셋은 값·시각·단위·덮은 시간·표지를 싣지 않는다.",
       "type": "string",
-      "const": "1.18.0"
+      "const": "1.19.0"
     },
     "run": { "$ref": "#/$defs/run" },
     "scope": { "$ref": "#/$defs/scope" },
@@ -57,6 +57,18 @@
       "$comment": "🔴 노드에만 붙인다(값을 내는 자원 = 어태치먼트 · DX 가상 인터페이스 · 방화벽 · LB · 서브넷 · VPC · TGW …). 그 노드를 화면의 어느 선·아이콘에 그리는지는 렌더러가 정한다 — 엔진이 「그릴 선」을 고르면 표시용 판단이 엔진에 들어간다(불변식 ③). observations 와 따로 두는 이유: 사용률이 있는 노드가 상태 행을 갖지 않을 수 있고(observe.py NO_STATE_NODES), 사용률 때문에 상태 행을 만들면 status 를 지어내야 한다. 정렬·유일·참조 정합성(그 노드가 구조 문서에 있나)·layers.utilization 과의 짝·기간과 단위(step_seconds)의 짝·covered_seconds ≤ 기간·평균 ≤ 최대·measure 와 노드 종류·단위의 짝(MEASURE_TABLE)·짧은 묶음의 computed_at = observed_at 은 schema/tests 가 강제한다.",
       "type": "array",
       "items": { "$ref": "#/$defs/utilization_item" }
+    },
+    "utilization_plan": {
+      "description": "1.19.0 · 이번 주기의 사용량 단계(ADR 0011 D10 — 누적: normal < week_coarse < round_stretched < over_budget · failed = 사용량 단계가 도구 결함으로 끝까지 가지 못함) · 한 바퀴 주기 수 · 그 주기의 사용량 예산(초 — 설치의 타임아웃·메모리에서). 결정론. 엔진은 layers.utilization 이 있으면 늘 싣는다 — 스키마는 요구하지 않는다(1.18.0 문서에는 없다 · 요구하면 major).",
+      "$comment": "ADR 0006 O14. 단계 ↔ 창의 짝(normal 이면 이번 주기 1주 칸에 coarsened 없음 · week_coarse 이상이면 이번 주기 1주 칸은 300 · over_budget 창 ⇔ over_budget 단계) · round_cycles ↔ level · failed ⇒ rate·events 측정 전부 unread {api_error · nettopo:utilization} · 이 키 ⇒ layers.utilization 은 JSON Schema 로 표현할 수 없어 schema/tests 가 강제한다.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "round_cycles", "budget_seconds"],
+      "properties": {
+        "level": { "enum": ["normal", "week_coarse", "round_stretched", "over_budget", "failed"] },
+        "round_cycles": { "type": "integer", "minimum": 1 },
+        "budget_seconds": { "type": "number", "minimum": 0 }
+      }
     }
   },
   "$defs": {
@@ -771,7 +783,7 @@
       "required": ["at", "kind", "target_id", "target_kind", "repeat_count"],
       "properties": {
         "at": {
-          "description": "변경이 관측된 시각(UTC, RFC3339). 화면은 이것을 한국 시각 `HH:MM KST` 로 찍는다(검사 85 ② · 112 — 값은 UTC 그대로, 바꾸는 것은 표기뿐).",
+          "description": "변경이 관측된 시각(UTC, RFC3339). 화면은 이것을 보는 사람의 시간대로 `MM/DD HH:MM <표지>`(서울 `KST` · 시애틀 `PST` 등) 로 찍는다(검사 85 ② · 112 · 113 ⑧ — 값은 UTC 그대로, 바꾸는 것은 표기뿐 · 2026-11-30 옛 「한국 시각 KST 고정」을 뒤집었다).",
           "$comment": "'변경이 일어난 시각'이 아니라 '변경을 본 시각'이다. 우리는 앞뒤 스냅샷의 차분만 가지고 있고, 실제 변경 시점은 두 스냅샷 사이 어딘가다 — 해상도가 resolution_seconds 인 이유가 이것이다. 흐름의 live↔up 만은 지표가 분 단위 시각을 주므로 occurred_at 에 따로 적는다(이 값은 그대로 둔다 — 정렬 키·화면 행의 정체다).",
           "type": "string",
           "format": "date-time"
@@ -1119,6 +1131,15 @@
           "description": "default_quota 인 이유 — 계정 한도 읽기가 실패했다. Service Quotas 가 값을 안 줘서 기본값으로 간 경우에는 없다.",
           "$ref": "#/$defs/reason"
         },
+        "limit_pending": {
+          "description": "1.19.0 · 계정 한도를 아직 읽지 않았다(하루 한 번 차례로 읽는다 · ADR 0011 D11) — 문서 기본값으로 나눴다. limit_source = default_quota · limit_reason 없음 · limit_read_at 없음. 화면 「기본 한도 · 확인 중」.",
+          "const": true
+        },
+        "limit_read_at": {
+          "description": "1.19.0 · 이 한도를 읽은 관측의 observed_at(ADR 0011 D11 의 「하루 자리가 지났나」 재료 — 이월 재료가 직전 문서뿐이다). quota_code 가 있고 limit_pending 이 아닌 측정에만 · observed_at 이하(schema/tests). 화면 = 한도 출처 title 의 「한도를 읽은 시각」.",
+          "type": "string",
+          "format": "date-time"
+        },
         "limit_scope": {
           "description": "한도가 걸리는 단위. per_az_per_direction = AZ 마다 · 방향마다(TGW VPC 어태치먼트) · per_az = AZ 마다(방화벽) · per_direction = 방향마다(DX) · resource = 자원 하나.",
           "enum": ["per_az_per_direction", "per_az", "per_direction", "resource"]
@@ -1135,7 +1156,7 @@
           "properties": { "used": { "type": "integer", "minimum": 0 } }
         },
         "windows": {
-          "description": "rate·events 전용 · minutes 오름차순 · 유일. 긴 묶음(10080 이상)은 1시간마다 다시 계산하므로 computed_at 이 짧은 묶음보다 오래될 수 있다.",
+          "description": "rate·events 전용 · minutes 오름차순 · 유일. 긴 묶음(10080 이상)은 차례로 나눠 다시 계산한다(ADR 0011 D9) — computed_at 이 짧은 묶음보다 오래될 수 있다. 측정째 unread 가 아니면 여섯 기간이 전부 있다(빠진 창 = 조용한 부재 · schema/tests).",
           "type": "array",
           "minItems": 1,
           "items": { "$ref": "#/$defs/utilization_window" }
@@ -1159,6 +1180,20 @@
         {
           "if": { "required": ["quota_code"] },
           "then": { "properties": { "limit_source": { "enum": ["account_quota", "default_quota"] } } }
+        },
+        {
+          "$comment": "1.19.0 · 계정 한도 확인 중 — 아직 읽지 않았으므로 이유도 읽은 시각도 없다. 기본값으로 나눴다(ADR 0011 D11).",
+          "if": { "required": ["limit_pending"] },
+          "then": {
+            "required": ["quota_code"],
+            "properties": { "limit_source": { "const": "default_quota" } },
+            "not": { "anyOf": [{ "required": ["limit_reason"] }, { "required": ["limit_read_at"] }] }
+          }
+        },
+        {
+          "$comment": "1.19.0 · 읽은 시각은 서비스 한도(코드가 있는 한도)에만 뜻이 있다.",
+          "if": { "required": ["limit_read_at"] },
+          "then": { "required": ["quota_code"] }
         },
         {
           "if": { "properties": { "kind": { "const": "rate" } } },
@@ -1230,15 +1265,71 @@
       ]
     },
     "utilization_window": {
+      "description": "1.19.0 · 창 한 칸 = 넷 중 정확히 하나 — 계산됨(computed_at · step_seconds · covered_seconds 가 있다 · 1.18.0 까지의 모양) · pending(계산 중) · over_budget(규모 초과) · unread(이 창만 못 읽음). 뒤 셋은 값·시각·단위·덮은 시간·표지를 싣지 않는다 — 0 도 null 도 아니고 키가 없다(ADR 0006 O14). no_points(#128 · 읽었고 AWS 가 점을 안 보냈다)와 섞지 마라 — 뒤 셋은 우리가 읽지 않은 것이다.",
+      "$comment": "required 를 「계산됨」 갈래로 옮겼다(제약을 푼 쪽 — 1.18.0 문서는 그대로 맞다 · minor). JSON Schema 가 못 보는 것(기간↔단위 짝 · 이월 최대 나이 24시간 · 창 여섯 개 · refresh_unread = 이월한 칸만 · coarsened 은 EC2 에 없음 · 단계 ↔ 창의 짝 · nettopo:deadline ⇒ timeout)은 schema/tests 가 강제한다.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["minutes", "step_seconds", "covered_seconds", "computed_at"],
-      "if": { "required": ["no_points"] },
-      "then": {
-        "$comment": "값 없음(#128) — 값을 싣지 않는다 · 덮은 시간 0. 0 을 실으면 화면이 「정말 0」과 가르지 못한다.",
-        "properties": { "peak": { "const": null }, "average": { "const": null }, "covered_seconds": { "const": 0 } },
-        "not": { "anyOf": [{ "required": ["sum"] }, { "required": ["total"] }, { "required": ["peak_at"] }, { "required": ["peak_direction"] }, { "required": ["peak_az"] }] }
-      },
+      "required": ["minutes"],
+      "allOf": [
+        {
+          "$comment": "넷 중 정확히 하나 — 갈래마다 다른 표지를 not 으로 막는다. 🔴 기간 제한은 갈래 밖(셋째 절)에 둔다 — 갈래 안에 두면 짧은 창의 pending + over_budget 이 over_budget 갈래 하나로 통과한다(ADR 0006 O14 · 독립 검토).",
+          "oneOf": [
+            {
+              "required": ["computed_at", "step_seconds", "covered_seconds"],
+              "not": { "anyOf": [{ "required": ["pending"] }, { "required": ["over_budget"] }, { "required": ["unread"] }] }
+            },
+            { "required": ["pending"], "not": { "anyOf": [{ "required": ["over_budget"] }, { "required": ["unread"] }] } },
+            { "required": ["over_budget"], "not": { "anyOf": [{ "required": ["pending"] }, { "required": ["unread"] }] } },
+            { "required": ["unread"], "not": { "anyOf": [{ "required": ["pending"] }, { "required": ["over_budget"] }] } }
+          ]
+        },
+        {
+          "$comment": "값이 없는 세 갈래는 값·시각·덮은 시간·단위·표지를 싣지 않는다 — 0 을 실으면 화면이 「정말 0」과 가르지 못한다(불변식 ④).",
+          "if": { "anyOf": [{ "required": ["pending"] }, { "required": ["over_budget"] }, { "required": ["unread"] }] },
+          "then": {
+            "not": {
+              "anyOf": [
+                { "required": ["peak"] },
+                { "required": ["average"] },
+                { "required": ["total"] },
+                { "required": ["sum"] },
+                { "required": ["peak_at"] },
+                { "required": ["peak_direction"] },
+                { "required": ["peak_az"] },
+                { "required": ["no_points"] },
+                { "required": ["covered_seconds"] },
+                { "required": ["computed_at"] },
+                { "required": ["step_seconds"] },
+                { "required": ["coarsened"] },
+                { "required": ["refresh_unread"] }
+              ]
+            }
+          }
+        },
+        {
+          "$comment": "계산 중 = 긴 묶음만(ADR 0011 D9) — 짧은 묶음은 매 주기 계산한다. 짧은 창을 못 했으면 unread 다.",
+          "if": { "required": ["pending"] },
+          "then": { "properties": { "minutes": { "enum": [10080, 43200, 129600] } } }
+        },
+        {
+          "$comment": "굵힘 = 1주를 5분 단위로(ADR 0011 D10 b) — 다른 기간 · 다른 단위에 붙지 않는다.",
+          "if": { "required": ["coarsened"] },
+          "then": { "properties": { "minutes": { "const": 10080 }, "step_seconds": { "const": 300 } } }
+        },
+        {
+          "$comment": "이전 값 표지 = 이월한 긴 칸만(ADR 0011 D9) — 짧은 창은 이월하지 않는다. 「이월한 칸(computed_at < observed_at)」은 schema/tests 가 잰다.",
+          "if": { "required": ["refresh_unread"] },
+          "then": { "properties": { "minutes": { "enum": [10080, 43200, 129600] } } }
+        },
+        {
+          "$comment": "값 없음(#128) — 값을 싣지 않는다 · 덮은 시간 0. 0 을 실으면 화면이 「정말 0」과 가르지 못한다.",
+          "if": { "required": ["no_points"] },
+          "then": {
+            "properties": { "peak": { "const": null }, "average": { "const": null }, "covered_seconds": { "const": 0 } },
+            "not": { "anyOf": [{ "required": ["sum"] }, { "required": ["total"] }, { "required": ["peak_at"] }, { "required": ["peak_direction"] }, { "required": ["peak_az"] }] }
+          }
+        }
+      ],
       "properties": {
         "minutes": {
           "description": "기간(화면 「기간」 메뉴) — 15분 · 1시간 · 24시간 · 1주 · 1달(30일) · 3달(90일).",
@@ -1284,9 +1375,29 @@
           "minimum": 0
         },
         "computed_at": {
-          "description": "이 칸을 계산한 시각(= 그때 관측의 observed_at). 창의 끝이다.",
+          "description": "이 칸을 계산한 시각(= 그때 관측의 observed_at). 창의 끝이다. 1.19.0 — 긴 칸은 이월할 수 있다(나이 = run.observed_at − computed_at · 최대 24시간 · 화면 「N분 전 계산」 — 화면은 Date.now() 로 재지 않는다).",
           "type": "string",
           "format": "date-time"
+        },
+        "pending": {
+          "description": "1.19.0 · 계산 중 — 긴 묶음만 · 값 없음. 값이 아직 없고 이번 조각 밖이다(처음 켠 주기 · 새 자원 · 이월 나이 초과 — 차례를 기다린다 · ADR 0011 D9). 화면 「계산 중」(「!」 아님). 이번 조각인데 시간 안전망이 끊은 칸은 이것이 아니라 unread 다.",
+          "const": true
+        },
+        "over_budget": {
+          "description": "1.19.0 · 규모 초과로 이번엔 계산 안 함(ADR 0011 D10 d) · 값 없음. 화면 「규모 초과」 + 「!」.",
+          "const": true
+        },
+        "unread": {
+          "description": "1.19.0 · 이 창만 못 읽음 · 값 없음 — 엔진은 시간 안전망이 끊은 칸({code: timeout, api: \"nettopo:deadline\"} · 짧은 묶음 · 이월 값이 없는 이번 조각 긴 칸)과 이월 값 없는 긴 칸의 읽기 실패(그 API 의 이유)에만 쓴다(ADR 0006 O14). 측정째 unread(짧은 읽기 실패)와 다르다. 화면 「시간 부족」(마감) / 「사용률 ?」 + 「!」.",
+          "$ref": "#/$defs/reason"
+        },
+        "coarsened": {
+          "description": "1.19.0 · 규모 때문에 1주를 5분 단위로 계산했다(ADR 0011 D10 b) — minutes 10080 · step_seconds 300 일 때만. EC2 의 원래 5분(step 300)에는 붙이지 않는다. 화면 「5분 단위」.",
+          "const": true
+        },
+        "refresh_unread": {
+          "description": "1.19.0 · 이월한 긴 칸 — 이번 조각이라 다시 계산하려 했는데 못 했다(마감 · 읽기 실패 · 그 이유). 값은 computed_at 때의 것 그대로. 화면 「이전 값 · 다시 계산 못 함」 + 「!」.",
+          "$ref": "#/$defs/reason"
         }
       }
     }

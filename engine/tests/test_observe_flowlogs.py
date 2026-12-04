@@ -713,14 +713,14 @@ def test_the_oracle_bites_on_an_engine_document() -> None:
     route["by_subnet"].append({**route["by_subnet"][0], "subnet_id": EGR})
     route["by_subnet"].sort(key=lambda i: i["subnet_id"])
     assert any(
-        "라우트 테이블을 쓰지 않는다" in p for p in _problems(neighbour, topology)
+        "does not use this route table" in p for p in _problems(neighbour, topology)
     )
 
     unbacked = copy.deepcopy(doc)
     card = _row(unbacked, IGW)
     assert card is not None
     card["evidence"]["observed_on"] = PRIV
-    assert any("서브넷 증명이 없다" in p for p in _problems(unbacked, topology))
+    assert any("no subnet proof" in p for p in _problems(unbacked, topology))
 
 
 # ---- 판독기에서 문서까지 ----------------------------------------------------------------------

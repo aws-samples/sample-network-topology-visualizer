@@ -3,6 +3,32 @@
 Group cluster targets into cluster links and record member IDs in
 target_instance_ids. Exclude authentication settings, secret
 locations, and target health from topology.
+
+"The app connects to the proxy, and the proxy forwards to this DB" (schema
+2.10.0, ADR 0002 section 12-4, user decision 2026-10-20). One node = one
+proxy, parent = VPC (`VpcId` of the response), spanned subnets = `subnet_ids`
+(`VpcSubnetIds`: the proxy endpoint places ENIs in those subnets; with one
+subnet it sits in that cell, with several in the right column of the VPC,
+canvas principles section 17.36).
+
+Edge `proxy_target` (proxy -> DB, directed) comes from
+`DescribeDBProxyTargets` of the default target group, by `Type`:
+- `TRACKED_CLUSTER`, `RDS_SERVERLESS_ENDPOINT` -> `rds_db_cluster` (same
+  account and region; `RdsResourceId` = cluster identifier).
+- `RDS_INSTANCE` -> `rds_db_instance`. A proxy that targets a cluster also
+  returns the cluster members as `RDS_INSTANCE`. In that case only one line to
+  the cluster is drawn and the members stay in the attribute
+  `target_instance_ids` (a line per member would be N copies of the same path;
+  the "member instances" field of the cluster card says it).
+The node id is built from facts of this pair (`EdgeDraft.by_id`; a name index
+would let a same-named DB in another account shadow it). If not found,
+`unresolved_refs` = the identifier and `unresolved_proxy_targets` =
+"<identifier> not_collected".
+
+A denied target read = a reason on that proxy (invariant 4; no key, no line).
+Configuration only: `Status` (changes constantly), `Auth`, `SecretArn`,
+`RoleArn` (secret location, account IDs), and target health (`TargetHealth`,
+which belongs to the state tier) are not stored.
 """
 
 from __future__ import annotations
@@ -96,7 +122,7 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
                     nid,
                     node_id(kind, owner, ctx.region, rid),
                     None,
-                    True,
+                    True,  # proxy -> forwards to that DB
                     {
                         "target_type": "cluster"
                         if kind == "rds_db_cluster"

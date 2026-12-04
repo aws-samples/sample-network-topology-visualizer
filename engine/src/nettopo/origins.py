@@ -3,6 +3,33 @@
 Build S3 nodes from bucket names in origin hostnames without querying
 ownership or policies. Resolve custom domains to load balancers through
 collected Route 53 aliases.
+
+Schema 2.8.0, ADR 0002 section 7-1, user decision 2026-10-20. The pass 1
+origin edge from services/cloudfront.py exists only when the origin domain
+looks like an LB address. Most origins are S3 (measured: 6 of 7), and
+custom domain origins could not be linked because the engine does not
+resolve DNS. Pass 3 links two more kinds:
+
+1. S3 origins. Read the bucket name from the domain form
+   (<bucket>.s3[.<region>].amazonaws.com, <bucket>.s3-website[-.]<region>
+   .amazonaws.com, or the old <bucket>.s3-<region>...), build a derived
+   s3_bucket node (built here; parent = the account of the distribution;
+   global), and link it with an origin edge (via = s3). S3 itself is not
+   collected, so the owning account, region, and policy of the bucket are
+   unknown (only the name and whether it is a website endpoint, plus the
+   region if the domain has one). Two distributions in the same account
+   using the same bucket share one node.
+2. Custom domain origin -> Route 53 alias -> LB. If the origin domain is an
+   alias record name in a collected hosted zone and that alias points to a
+   collected LB, link to that LB with an origin edge (via = dns_alias,
+   alias = that name). The engine never resolves DNS; it only follows the
+   aliases in AWS responses. Without an alias there is no line and no
+   unresolved marker, as before (the target may not be a kind we draw).
+
+VPC origins (VpcOriginConfig -> endpoint ARN from cloudfront:ListVpcOrigins)
+are emitted by the pass 1 builder as origin edge drafts (cloudfront.py).
+Deterministic: visit by distribution then domain; nodes and edges are in id
+order.
 """
 
 from __future__ import annotations
@@ -14,6 +41,8 @@ from .model import GLOBAL, Edge, Node, node_id
 from .services.base import NodeDraft, dns_key
 
 DERIVED = "s3_bucket"
+# S3 origin domain forms (on the folded key): REST (.s3., .s3.<region>., old
+# .s3-<region>.) and website (.s3-website-<region>., .s3-website.<region>.).
 _S3 = re.compile(
     r"^(?P<bucket>[a-z0-9][a-z0-9.\-]{1,61}[a-z0-9])\.s3"
     r"(?:(?P<web>-website)?(?:[.\-](?P<region>[a-z]{2}(?:-[a-z]+)+-\d))?)?\.amazonaws\.com(?:\.cn)?$"
@@ -28,6 +57,7 @@ class Joined:
     edges: Relationships between CloudFront distributions and origin
         resources
     """
+
     nodes: list[NodeDraft]
     edges: list[Edge]
 
@@ -47,11 +77,14 @@ def join(
     kept: Collected CloudFront, Route 53, and load balancer details
     ids: Node.id values included in the collection result
     by_dns: Mapping from DNS names to collected Node.id
-    existing: Existing Edge.id values used to avoid duplicate links
+    existing: Existing Edge.id values used to avoid duplicate links (the
+        same LB reached by two paths gives one line)
 
     Create bucket nodes for S3 origins and link collected load balancer
     origins. Do not make additional API calls.
     """
+    # Alias record name -> alias targets (folded DNS), from the dns_alias
+    # drafts of collected hosted zones (used only when the target is an LB).
     alias: dict[str, set[str]] = {}
     for d in kept:
         if d.node.type != "route53_hosted_zone":
@@ -136,6 +169,8 @@ def _add(
 ) -> None:
     eid = "|".join(("origin", src, dst))
     if eid in existing or eid in edges:
+        # An origin that names the same target in two forms is one line;
+        # keep the first one.
         return
     edges[eid] = Edge(
         id=eid, type="origin", source=src, target=dst, directed=True, attributes=attrs

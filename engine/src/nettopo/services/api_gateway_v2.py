@@ -1,8 +1,26 @@
-"""Collect HTTP and WebSocket APIs as api_gateway nodes.
+"""Collect HTTP and WebSocket APIs as api_gateway nodes (contract seam 2,
+schema 2.10.0, ADR 0002 section 12-3).
 
-Resolve load balancer targets from VPC link listener ARNs. Record
-reasons
-for unresolved targets, including Cloud Map, in unresolved_vpc_links.
+The node type is the same `api_gateway` as REST (`protocol` = `HTTP` or
+`WEBSOCKET`). Only the collected type is separate: the listing API is
+`apigatewayv2:GetApis`, so denials happen separately from REST. With a
+single type there would be no item to attach a v2 denial to
+(invariant 4).
+
+Edge `vpc_link` (API to load balancer): `GetIntegrations` per API. Resolve
+load balancer targets from VPC link listener ARNs: when an integration
+with `ConnectionType` = `VPC_LINK` has an `IntegrationUri` that is an ALB
+or NLB listener ARN, the edge goes to that load balancer (name from the
+listener ARN, `api_gateway.link_edges`). An HTTP API VPC link attaches
+to subnets and security groups, and the integration names the target.
+A Cloud Map service ARN (`servicediscovery`) is a type we do not
+collect, recorded as "<service id> cloud_map". WebSocket VPC link
+integrations use the REST VPC link (NLB). When `IntegrationUri` is not
+an ARN, record the link ID as `unknown_target` (do not invent a target).
+Record reasons for unresolved targets in unresolved_vpc_links.
+VPC link names and subnets come from one `GetVpcLinks` call per pair
+(v2, no paginator, so `NextToken` by hand), only when some integration
+uses a VPC link.
 """
 
 from __future__ import annotations
@@ -103,6 +121,9 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
                 why.append(f"{uri.rsplit('/', 1)[-1]} cloud_map")
             else:
                 why.append(f"{link} unknown_target")
+        # Use only the link name labels (the target comes from the integration
+        # URI). If the link list was not read, link without names (the reason
+        # is on the node).
         edges, more = link_edges(nid, ctx, lb_uses, links if links is not None else {})
         lines = sorted(set(why) | set(more))
         if lines:
