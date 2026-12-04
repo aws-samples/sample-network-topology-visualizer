@@ -563,6 +563,9 @@ deploy_stack_a() {
   [ -z "$EXTERNAL_ID" ] || params+=("MemberExternalId=$EXTERNAL_ID")
   cfn_deploy "2단계" "스택 A 배포" "2단계 스택 A 배포 실패" "$STACK_A" "$TEMPLATE_A" CAPABILITY_IAM "${params[@]}"
 }
+# 🔴 StateMemoryMb 는 넘기지 않는다(계획 docs/plans/utilization-budget-plan.md §8 · 사용자 결정 §19-3 2026-11-30 · 2026-12-03 · 2026-12-04): 템플릿 기본값 2048 은
+# **새 설치**만 받는다. 이미 설치한 스택은 다시 실행해도 적지 않은 파라미터라 CloudFormation 이 이전 값을 그대로 둔다(cfn_deploy 머리말) —
+# 이전 템플릿 기본값(1024 · 2048 어느 쪽 — 기본값은 2026-11-30 · 12-03 · 12-04 에 바뀌었다)으로 선 스택이든 고객이 고른 값이든 바꾸지 않는다. 시험 test_rerun_never_passes_state_memory · 브레이크 「기존설치메모리덮어씀」.
 
 # ── 3단계 · 수집 1회 ─────────────────────────────────────────────────────────────────────────────
 ARTIFACT_BUCKET=""
@@ -576,6 +579,63 @@ read_stack_a_outputs() {
 s3_last_modified() {
   aws s3api head-object --bucket "$ARTIFACT_BUCKET" --key "$1" --query LastModified --output text \
     --profile "$PROFILE" --region "$REGION" 2> /dev/null || true
+}
+# 모니터링을 켠 설치(서명 함수 있음)의 index.html 받기. 빌드는 unsigned/index.html 을 쓰고, 서명 함수가 그것을 읽어
+# index.html 로 게시하면서 **읽은 원본의 ETag** 를 메타데이터 `unsigned-etag` 로 남긴다(infra/state-lambda/signer.py:244).
+# 🔴 LastModified 비교로는 모자란다(실제 배포에서 실측 2026-12-04 — 받은 화면의 collected_at 이 직전 매시 빌드였다):
+#    5분 주기 실행이 **옛 원본**을 읽은 직후 빌드가 새 원본을 올리고, 그 실행이 새 원본보다 늦게 index.html 을 쓰면
+#    「index.html 이 더 새것」인데 내용은 직전 판이다. 그래서 「index.html 이 기록한 원본 ETag = 지금 원본 ETag」를 기다린다.
+#    서명 함수는 동시 실행 1이라(signer.py:20-25) 새 원본을 읽은 실행 뒤에 옛 원본으로 덮는 실행은 오지 않는다.
+# 받은 뒤에는 **받은 그 객체**의 메타데이터(get-object 응답)를 지금 원본과 한 번 더 대조한다 — 확인과 받기 사이에 새 빌드가
+# 끼면 게시를 다시 기다린다(최대 PUBLISH_ROUNDS 번). 대조에 실패한 파일은 out/index.html 에 두지 않는다.
+#    ✗ 화면의 collected_at ↔ structure-latest.json 의 run.collected_at 대조는 하지 않는다: 화면에는 collected_at 이 여럿
+#    (구조 · 관측 · 수집 시각 상태) 구워져 셸로 하나를 고르기 어렵고, structure-latest.json 은 구조 문서 전체를 한 번 더 받아야
+#    하며, 빌드가 그 키를 unsigned/index.html 보다 먼저 올린다(buildspec.yml:88-94) — 같은 순간의 짝이 아니다.
+PUBLISH_ROUNDS=3
+s3_etag() { # <키> → 따옴표를 뗀 ETag(없으면 빈 값)
+  local v
+  v=$(aws s3api head-object --bucket "$ARTIFACT_BUCKET" --key "$1" --query ETag --output text \
+    --profile "$PROFILE" --region "$REGION" 2> /dev/null) || v=""
+  v=${v//\"/}
+  [ "$v" != None ] || v=""
+  printf '%s' "$v"
+}
+s3_page_source() { # index.html 이 기록한 원본 ETag(없으면 빈 값 — 서명 함수가 아직 게시하지 않은 판)
+  local v
+  v=$(aws s3api head-object --bucket "$ARTIFACT_BUCKET" --key index.html --query 'Metadata."unsigned-etag"' \
+    --output text --profile "$PROFILE" --region "$REGION" 2> /dev/null) || v=""
+  [ "$v" != None ] || v=""
+  printf '%s' "$v"
+}
+fetch_published() { # <단계 이름>
+  local where=$1 src page got part="$OUT/.index.html.part" tries round=0
+  mkdir -p "$OUT"
+  while :; do
+    tries=0
+    while :; do
+      src=$(s3_etag unsigned/index.html)
+      page=$(s3_page_source)
+      if [ -n "$src" ] && [ "$page" = "$src" ]; then break; fi
+      tries=$((tries + 1))
+      [ "$tries" -le 20 ] || fail "$where" "페이지 게시 대기" "서명 함수가 index.html 을 아직 게시하지 않았습니다(로그: /aws/lambda/$STACK_A-signer). 잠시 뒤 --download 로 다시 받아 주세요" "3단계 페이지 게시 대기 시간 초과"
+      sleep "$POLL_SECONDS"
+    done
+    if ! got=$(aws s3api get-object --bucket "$ARTIFACT_BUCKET" --key index.html "$part" \
+      --query 'Metadata."unsigned-etag"' --output text --profile "$PROFILE" --region "$REGION" 2>&1); then
+      rm -f "$part"
+      fail "$where" "다이어그램 내려받기" "$got" "3단계 수집 빌드 실패"
+    fi
+    got=${got##*$'\n'}
+    src=$(s3_etag unsigned/index.html)
+    if [ -n "$src" ] && [ "$got" = "$src" ]; then
+      mv -f "$part" "$OUT/index.html"
+      return
+    fi
+    rm -f "$part"
+    round=$((round + 1))
+    [ "$round" -lt "$PUBLISH_ROUNDS" ] || fail "$where" "다이어그램 확인" "받은 화면이 지금 빌드 원본과 다른 판입니다(새 판을 게시하는 중). 잠시 뒤 --download 로 다시 받아 주세요" "3단계 페이지 게시 대기 시간 초과"
+    say "받은 화면이 최신 빌드와 다른 판이라 게시를 다시 기다립니다($round/$PUBLISH_ROUNDS)"
+  done
 }
 collect() {
   step "3단계 · 수집 1회"
@@ -609,21 +669,12 @@ collect() {
     fail "3단계" "수집 빌드($status)" "$out" "3단계 수집 빌드 실패"
   fi
   if [ -n "$SIGNER" ]; then
-    # 모니터링을 켠 설치는 빌드가 unsigned/index.html 을 쓰고, 빌드 성공 직후 서명 함수가 index.html 로 게시한다.
-    # 빌드 산출물보다 먼저 쓰인 index.html(직전 판)을 받지 않도록 게시를 기다린다.
-    local unsigned page tries=0
-    unsigned=$(s3_last_modified unsigned/index.html)
-    while :; do
-      page=$(s3_last_modified index.html)
-      if [ -n "$unsigned" ] && [ -n "$page" ] && [ "$page" != None ] && ! [[ $page < $unsigned ]]; then break; fi
-      tries=$((tries + 1))
-      [ "$tries" -le 20 ] || fail "3단계" "페이지 게시 대기" "서명 함수가 index.html 을 아직 게시하지 않았습니다(로그: /aws/lambda/$STACK_A-signer). 잠시 뒤 --download 로 다시 받아 주세요" "3단계 페이지 게시 대기 시간 초과"
-      sleep "$POLL_SECONDS"
-    done
+    fetch_published "3단계"
+  else
+    mkdir -p "$OUT"
+    out=$(aws s3 cp "s3://$ARTIFACT_BUCKET/index.html" "$OUT/index.html" --only-show-errors \
+      --profile "$PROFILE" --region "$REGION" 2>&1) || fail "3단계" "다이어그램 내려받기" "$out" "3단계 수집 빌드 실패"
   fi
-  mkdir -p "$OUT"
-  out=$(aws s3 cp "s3://$ARTIFACT_BUCKET/index.html" "$OUT/index.html" --only-show-errors \
-    --profile "$PROFILE" --region "$REGION" 2>&1) || fail "3단계" "다이어그램 내려받기" "$out" "3단계 수집 빌드 실패"
   say "다이어그램을 받았습니다: $OUT/index.html"
 }
 
@@ -637,15 +688,23 @@ download() {
   ARTIFACT_BUCKET=$(stack_output "$STACK_A" ArtifactBucketName)
   [ -n "$ARTIFACT_BUCKET" ] \
     || fail "다운로드" "최신 다이어그램 받기" "스택 A 에 ArtifactBucketName 출력이 없습니다" "2단계 스택 A 배포 실패"
+  # 모니터링을 켠 설치는 매시 빌드(또는 다른 사람의 --collect) 직후 몇 초 동안 index.html 이 아직 직전 판이다 —
+  # 설치·--collect 와 같은 대조(fetch_published)로 받는다. 평소에는 이미 맞아 있어 기다리지 않는다.
+  SIGNER=$(stack_output "$STACK_A" SignerFunctionName)
   local when out
   when=$(s3_last_modified index.html)
   if [ "$DRY_RUN" = 1 ]; then
     say "받기를 건너뜁니다(--dry-run): s3://$ARTIFACT_BUCKET/index.html${when:+ (S3 갱신 시각 $when)}"
     return
   fi
-  mkdir -p "$OUT"
-  out=$(aws s3 cp "s3://$ARTIFACT_BUCKET/index.html" "$OUT/index.html" --only-show-errors \
-    --profile "$PROFILE" --region "$REGION" 2>&1) || fail "다운로드" "최신 다이어그램 받기" "$out" "3단계 수집 빌드 실패"
+  if [ -n "$SIGNER" ]; then
+    fetch_published "다운로드"
+    when=$(s3_last_modified index.html)
+  else
+    mkdir -p "$OUT"
+    out=$(aws s3 cp "s3://$ARTIFACT_BUCKET/index.html" "$OUT/index.html" --only-show-errors \
+      --profile "$PROFILE" --region "$REGION" 2>&1) || fail "다운로드" "최신 다이어그램 받기" "$out" "3단계 수집 빌드 실패"
+  fi
   say "최신 다이어그램을 받았습니다${when:+ (S3 갱신 시각 $when)} — 수집은 한 시간마다 자동으로 돕니다"
 }
 

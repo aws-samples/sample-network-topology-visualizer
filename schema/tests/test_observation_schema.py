@@ -646,20 +646,20 @@ def item_count_ledger(doc: dict, topo: dict) -> tuple[int, int, int]:
     belong to a resource-state cell, the number that belong to no cell).
 
     `item_count` is the number of targets judged in that (account, Region, type,
-    layer) cell, which means **some entries belong to no cell at all**: security
-    groups, network ACLs and security group references are kinds the observation
-    never calls, so they have no describe row, and their `none` entries come from
-    the structure document. The identities are `total == entries in cells` and
-    `entries in cells + entries outside + metric-only entries == all of them`.
+    layer) cell (`observe.py:583`), which means **some entries belong to no cell at
+    all**: security groups, network ACLs and security group references are kinds the
+    observation never calls, so they have no describe row, and their `none` entries
+    come from the structure document. The identities are `total == entries in cells`
+    and `entries in cells + entries outside + metric-only entries == all of them`.
 
-    The difference must not be pinned as a constant: the day a fixture gains one
-    more security group, that would quietly be wrong.
+    Note: the difference must not be pinned as a constant: the day a fixture gains
+    one more security group, that would quietly be wrong.
 
-    **Metric-only edges are outside the resource-state ledger**, the same rule as
-    the `counts` loop in `observe.py`. Those rows were created by a metric rather
-    than by a describe, so counting them in a resource-state cell would make the
-    resource-state numbers move every time monitoring is switched on and off.
-    `metric_item_count_ledger()` measures them in the metric cells instead.
+    Note: **metric-only edges are outside the resource-state ledger** (ADR 0008 D8-1,
+    the same rule as the `counts` loop in `observe.py`). Those rows were created by
+    a metric rather than by a describe, so counting them in a resource-state cell
+    would make the resource-state numbers move every time monitoring is switched on
+    and off. `metric_item_count_ledger()` measures them in the metric cells instead.
     """
     seen = places(topo)
     kinds = resource_types(topo)
@@ -1095,23 +1095,24 @@ def o7_type_of(target_id: str, topo: dict) -> str | None:
 
 
 def states_outside_the_table(doc: dict, topo: dict) -> list[str]:
-    """Entries recording a state the last column of the table does not allow.
+    """Entries recording a state the last column of the §O7 table does not allow.
 
     It catches three things at once:
-    - An entry on a type marked "no state", where the same fact could then be
-      carried in two places and drift apart.
+    - An entry on a type marked "no state" (§O7 rule 1), where the same fact could
+      then be carried in two places and drift apart.
     - A verdict on a type the table allows only `none` for, or the reverse, a `?`
       on a type that can be read. The difference matters to a person: `?` means
       "we have no way of seeing this", which is false when the thing can be seen.
-    - An entry on a type with no row in the table, which the table itself calls a
-      defect rather than a `none`.
+    - An entry on a type with no row in the table, which §O7 itself calls a defect
+      rather than a `none`.
 
-    One known gap, since resolved: the engine reports `none` for a network ACL to
-    subnet `association`, because the collector fills in a constant. The old
-    `association` row listed only `up` and `down`, so a fixture carrying that case
-    turned this check red **while the code was right**. Splitting the table into
-    `association←route_table` and `association←network_acl` was the answer, and
-    this check now measures the two cases of the same type separately.
+    One known gap, resolved 2026-09-23: the engine reports `none` for a network ACL
+    to subnet `association`, because the collector fills in a constant
+    (`observe.py:176`). The old `association` row listed only `up` and `down`, so a
+    fixture carrying that case turned this check red **while the code was right**.
+    Splitting the table into `association←route_table` and
+    `association←network_acl` was the answer (user-approved, option B), and this
+    check now measures the two cases of the same type separately.
     """
     bad = []
     for obs in doc["observations"]:
@@ -3812,8 +3813,37 @@ SHORT_WINDOWS = {15, 60, 1440}
 # has a step finer than 300.
 EC2_MIN_STEP = 300
 
+# ---- 1.19.0: utilization computation budget ----
+# (ADR 0006 O14, ADR 0011 D8-D12, user-approved 2026-11-30)
+# The long group, recomputed in turns (D9): the cells that may be carried over and
+# the cells where "computing" may appear.
+LONG_WINDOWS = {10080, 43200, 129600}
+ALL_WINDOWS = set(STEP_FOR_MINUTES)
+# Week coarsening (D10 b): the one-week window at a five-minute step.
+COARSE_MINUTES = 10080
+COARSE_STEP = 300
+# Maximum carry-over age (user decision 2026-11-30, plan §19-2). Past it the cell is
+# not carried over and shows "computing" instead.
+MAX_CARRY_SECONDS = 86_400
+VALUELESS_WINDOW_KEYS = ("pending", "over_budget", "unread")
+# Level to the number of cycles per round (D10, plan §3.5 `R`). Note: this must match
+# the engine constants (`Budget.round_cycles*` in `utilization.py`); the engine test
+# `test_utilization_budget.py::test_the_contract_tables_agree_with_the_engine_constants`
+# compares them (PR-3). `failed` is one of the two, depending on whether a plan was made.
+ROUND_CYCLES = {
+    "normal": 12,
+    "week_coarse": 12,
+    "round_stretched": 24,
+    "over_budget": 24,
+}
+COARSE_LEVELS = {"week_coarse", "round_stretched", "over_budget"}
+# Reason APIs the engine makes up. They are not AWS APIs: the screen tells them apart
+# from "AWS response timed out" (§17.25-1).
+DEADLINE_API = "nettopo:deadline"
+UTIL_FAIL_API = "nettopo:utilization"
+
 # Measure to the node types it can attach to and its unit. The value-only ones,
-# whose limit is unknown, are here too.
+# whose limit is unknown, are here too. These are the three tables of ADR 0011 D3.
 MEASURE_TABLE: dict[str, tuple[set[str], str]] = {
     "bandwidth": (
         {
@@ -3930,18 +3960,41 @@ def utilization_table_problems(doc: dict, topo: dict) -> list[str]:
     return out
 
 
+def _valueless(w: dict) -> bool:
+    """1.19.0: the three valueless branches (computing, over budget, this window alone
+    unread) carry no value, time or step (ADR 0006 O14)."""
+    return any(k in w for k in VALUELESS_WINDOW_KEYS)
+
+
 def utilization_window_problems(doc: dict) -> list[str]:
     """A window length agrees with its step, the time covered is at most the window,
     average is at most peak, and the moment it was computed is at most the moment
-    of the run, which for a short window means exactly equal."""
+    of the run, which for a short window means exactly equal.
+
+    1.19.0 (ADR 0006 O14): the three valueless branches skip the step and time checks
+    (there is no value to measure), "computing" appears only in the long group, a
+    300-second step on the week is allowed only when `coarsened` or on EC2, and a long
+    cell's carry-over is at most 24 hours old (user decision 2026-11-30, plan §19-2).
+    """
     observed = ts(doc["run"]["observed_at"])
     out: list[str] = []
     for target, m in _measures(doc):
         for w in m.get("windows", []):
             here = f"{target}/{m['measure']}/{w['minutes']}"
+            if _valueless(w):
+                if "pending" in w and w["minutes"] not in LONG_WINDOWS:
+                    out.append(
+                        f"{here}: 계산 중은 긴 묶음(1주·1달·3달)만 — 짧은 묶음은 매 주기 계산한다"
+                    )
+                continue
             step = STEP_FOR_MINUTES[w["minutes"]]
             if target.startswith("ec2_instance/"):
                 step = max(step, EC2_MIN_STEP)
+            # Coarsening (ADR 0011 D10 b): only a one-week cell with the mark is at five
+            # minutes. A 300 without the mark (outside EC2) makes the screen falsely say
+            # "one minute".
+            if w.get("coarsened") is True and w["minutes"] == COARSE_MINUTES:
+                step = COARSE_STEP
             if w["step_seconds"] != step:
                 out.append(f"{here}: step {w['step_seconds']} is not {step}")
             if w["covered_seconds"] > w["minutes"] * 60:
@@ -3952,6 +4005,15 @@ def utilization_window_problems(doc: dict) -> list[str]:
             at = ts(w["computed_at"])
             if at > observed or (w["minutes"] in SHORT_WINDOWS and at != observed):
                 out.append(f"{here}: computed_at {w['computed_at']}")
+            # Maximum carry-over age: a long cell past it is dropped and goes back to
+            # "computing" (so a trend from three days ago does not look like the trend now).
+            if (
+                w["minutes"] in LONG_WINDOWS
+                and (observed - at).total_seconds() > MAX_CARRY_SECONDS
+            ):
+                out.append(
+                    f"{here}: 이월 나이 {(observed - at).total_seconds():.0f}초 > {MAX_CARRY_SECONDS}초(24시간)"
+                )
             if w.get("peak_at") is not None:
                 # A long window carried over from an earlier run is measured from
                 # the moment it was computed. Measuring from the moment of this
@@ -3965,9 +4027,264 @@ def utilization_window_problems(doc: dict) -> list[str]:
     return out
 
 
+def utilization_window_set_problems(doc: dict) -> list[str]:
+    """Unless the whole measure is `unread`, a rate or events measure carries **all**
+    six windows (1.19.0, plan §5.2).
+
+    A missing window is a silent absence: the screen draws that window as "?" (unread),
+    and nothing anywhere says why the engine left it out. A cell that could not be done
+    is not dropped; it is stated as a branch (`pending`, `over_budget`, `unread`)
+    (ADR 0006 O14).
+    """
+    out: list[str] = []
+    for target, m in _measures(doc):
+        if m["kind"] == "count" or "unread" in m:
+            continue
+        got = {w["minutes"] for w in m.get("windows", [])}
+        if got != ALL_WINDOWS:
+            out.append(
+                f"{target}/{m['measure']}: 창 {sorted(got)} ≠ 여섯 기간 {sorted(ALL_WINDOWS)}"
+            )
+    return out
+
+
+def utilization_plan_problems(doc: dict) -> list[str]:
+    """`utilization_plan` agrees with the rest of the document (1.19.0, ADR 0006 O14
+    items 5, 10, 11, 12, plan §5.2). JSON Schema cannot see siblings or other arrays.
+
+    - `utilization_plan` if and only if `layers.utilization` (the 1.19.0 engine always
+      writes it in a document with utilization on; the reverse: no plan when it is off).
+    - At `normal`, a one-week cell computed this cycle has no coarsening mark; at
+      `week_coarse` or above, a one-week cell computed this cycle has step 300.
+    - An `over_budget` window exists if and only if the level is `over_budget`.
+    - `round_cycles` agrees with the level (12 for a normal round, 24 for a stretched
+      round, see `ROUND_CYCLES`).
+    - At `failed`, every rate or events measure is
+      `unread {api_error, nettopo:utilization}` (or `utilization` is empty).
+    """
+    out: list[str] = []
+    plan = doc.get("utilization_plan")
+    layer = "utilization" in doc["layers"]
+    if plan is not None and not layer:
+        out.append(
+            "utilization_plan 인데 layers.utilization 이 없다(사용량을 끈 문서에 단계가 실렸다)"
+        )
+    if plan is None:
+        if layer:
+            out.append(
+                "layers.utilization 인데 utilization_plan 이 없다(1.19.0 — 엔진은 늘 싣는다)"
+            )
+        return out
+    level = plan["level"]
+    observed = doc["run"]["observed_at"]
+    windows = [(t, m, w) for t, m in _measures(doc) for w in m.get("windows", [])]
+    week_now = [
+        (t, w)
+        for t, _, w in windows
+        if w["minutes"] == COARSE_MINUTES and w.get("computed_at") == observed
+    ]
+    if level == "normal" and any(w.get("coarsened") for _, w in week_now):
+        out.append("단계 normal 인데 이번 주기 1주 칸에 굵힘 표지가 있다")
+    if level in COARSE_LEVELS:
+        for t, w in week_now:
+            if w["step_seconds"] != COARSE_STEP:
+                out.append(
+                    f"{t}: 단계 {level} 인데 이번 주기 1주 칸 단위 {w['step_seconds']} ≠ {COARSE_STEP}"
+                )
+    has_over = any("over_budget" in w for _, _, w in windows)
+    if has_over != (level == "over_budget"):
+        out.append(
+            f"단계 {level} · 규모 초과 창 {'있음' if has_over else '없음'} — 둘은 짝이다"
+        )
+    if level in ROUND_CYCLES and plan["round_cycles"] != ROUND_CYCLES[level]:
+        out.append(
+            f"단계 {level} 의 한 바퀴 = {ROUND_CYCLES[level]} 주기인데 {plan['round_cycles']}"
+        )
+    if level == "failed":
+        for t, m in _measures(doc):
+            if m["kind"] not in ("rate", "events"):
+                continue
+            u = m.get("unread") or {}
+            if u.get("code") != "api_error" or u.get("api") != UTIL_FAIL_API:
+                out.append(
+                    f"{t}/{m['measure']}: 단계 failed 인데 「사용량을 계산하지 못함」이 아니다"
+                )
+    return out
+
+
+def utilization_refresh_problems(doc: dict) -> list[str]:
+    """The previous-value mark (`refresh_unread`) only on a **carried-over** long cell,
+    and no coarsening mark on EC2 (1.19.0, ADR 0006 O14 items 8 and 9).
+
+    Putting "could not recompute" on a cell computed this cycle makes a new value look
+    like a "previous value". EC2's 300 is basic monitoring's native five-minute point;
+    marking it as coarsened raises a false warning that "less is visible because of
+    scale".
+    """
+    observed = doc["run"]["observed_at"]
+    out: list[str] = []
+    for target, m in _measures(doc):
+        for w in m.get("windows", []):
+            here = f"{target}/{m['measure']}/{w['minutes']}"
+            if "refresh_unread" in w and w.get("computed_at", observed) == observed:
+                out.append(
+                    f"{here}: 이번 주기에 계산한 칸에 이전 값 표지 — 이월한 칸에만 붙는다"
+                )
+            if w.get("coarsened") and target.startswith("ec2_instance/"):
+                out.append(
+                    f"{here}: EC2 의 5분은 원래 단위 — 굵힘 표지를 붙이지 않는다"
+                )
+    return out
+
+
+def utilization_reason_problems(doc: dict) -> list[str]:
+    """The shape of a deadline reason (1.19.0, ADR 0006 O14 item 6):
+    `api = nettopo:deadline` implies `code = timeout` (window, measure, previous value,
+    limit).
+
+    A short window's `unread` is only ever the deadline: an API failure on a short read
+    makes the whole measure `unread` (there are only two places a window `unread` is
+    used, O14).
+    """
+    out: list[str] = []
+    for target, m in _measures(doc):
+        rs = [("측정", m.get("unread")), ("한도", m.get("limit_reason"))]
+        for w in m.get("windows", []):
+            rs += [
+                (f"창 {w['minutes']}", w.get("unread")),
+                (f"이전 값 {w['minutes']}", w.get("refresh_unread")),
+            ]
+            u = w.get("unread")
+            if u and w["minutes"] in SHORT_WINDOWS and u.get("api") != DEADLINE_API:
+                out.append(
+                    f"{target}/{m['measure']}/{w['minutes']}: 짧은 창의 못 읽음은 마감뿐 — 읽기 실패는 측정째 unread"
+                )
+        for where, r in rs:
+            if r and r.get("api") == DEADLINE_API and r.get("code") != "timeout":
+                out.append(
+                    f"{target}/{m['measure']} {where}: {DEADLINE_API} 인데 code {r.get('code')}"
+                )
+    return out
+
+
+def utilization_quota_problems(doc: dict) -> list[str]:
+    """The time a limit was read is at most the observation time, and "checking" means
+    the default limit (1.19.0, ADR 0011 D11, O14 item 7)."""
+    observed = ts(doc["run"]["observed_at"])
+    out: list[str] = []
+    for target, m in _measures(doc):
+        if "limit_read_at" in m and ts(m["limit_read_at"]) > observed:
+            out.append(
+                f"{target}/{m['measure']}: 한도를 읽은 시각 {m['limit_read_at']} > 관측 {doc['run']['observed_at']}"
+            )
+        if m.get("limit_pending") and m.get("limit_source") != "default_quota":
+            out.append(
+                f"{target}/{m['measure']}: 확인 중인데 한도 출처 {m.get('limit_source')}"
+            )
+    return out
+
+
+# The new states the fixture set carries (plan §5.2, §10). If any one is missing, that
+# axis is unmeasured on both the engine side and the screen side.
+BUDGET_AXES = {
+    "pending",
+    "over_budget",
+    "deadline_short",
+    "deadline_long",
+    "unread_long",
+    "coarsened",
+    "ec2_week_300",
+    "carried",
+    "refresh_deadline",
+    "refresh_read_failure",
+    "limit_pending",
+    "limit_read_at",
+    "limit_deadline",
+    "failed",
+}
+
+
+def budget_axes(docs: list[dict]) -> set[str]:
+    seen: set[str] = set()
+    for doc in docs:
+        plan = doc.get("utilization_plan")
+        if plan:
+            seen.add("level:" + plan["level"])
+            if plan["level"] == "failed":
+                seen.add("failed")
+        observed = doc["run"]["observed_at"]
+        for target, m in _measures(doc):
+            if m.get("limit_pending"):
+                seen.add("limit_pending")
+            if "limit_read_at" in m:
+                seen.add("limit_read_at")
+            if (m.get("limit_reason") or {}).get("api") == DEADLINE_API:
+                seen.add("limit_deadline")
+            for w in m.get("windows", []):
+                if w.get("pending"):
+                    seen.add("pending")
+                if w.get("over_budget"):
+                    seen.add("over_budget")
+                u = w.get("unread")
+                if u and u.get("api") == DEADLINE_API:
+                    seen.add(
+                        "deadline_short"
+                        if w["minutes"] in SHORT_WINDOWS
+                        else "deadline_long"
+                    )
+                elif u:
+                    seen.add("unread_long")
+                if w.get("coarsened"):
+                    seen.add("coarsened")
+                if "computed_at" in w and w["computed_at"] != observed:
+                    seen.add("carried")
+                r = w.get("refresh_unread")
+                if r:
+                    seen.add(
+                        "refresh_deadline"
+                        if r.get("api") == DEADLINE_API
+                        else "refresh_read_failure"
+                    )
+                if (
+                    target.startswith("ec2_instance/")
+                    and w["minutes"] == COARSE_MINUTES
+                    and w.get("step_seconds") == COARSE_STEP
+                    and not w.get("coarsened")
+                ):
+                    seen.add("ec2_week_300")
+    return seen
+
+
+def budget_axes_missing(docs: list[dict]) -> list[str]:
+    seen = budget_axes(docs)
+    levels = {a for a in seen if a.startswith("level:")}
+    return sorted(BUDGET_AXES - seen) + (
+        [] if len(levels) >= 2 else [f"단계 {sorted(levels)} — 둘 이상"]
+    )
+
+
+ROUND_FIXTURE = FIXTURE_DIR / "relations.utilization-round.json"
+CUT_FIXTURE = FIXTURE_DIR / "relations.utilization-cut.json"
+FAILED_FIXTURE = FIXTURE_DIR / "minimal.utilization-failed.json"
+
+
 @pytest.fixture
 def util() -> dict:
     return load(UTIL_FIXTURE)
+
+
+@pytest.fixture
+def rnd() -> dict:
+    """A copy of relations.utilization-round.json: level over_budget, a document the
+    deadline cut off during the long-cell stage (plan §10)."""
+    return load(ROUND_FIXTURE)
+
+
+@pytest.fixture
+def cut() -> dict:
+    """A copy of relations.utilization-cut.json: level round_stretched, a document the
+    deadline cut off at the last unit of the short group (EC2's five-minute read)."""
+    return load(CUT_FIXTURE)
 
 
 def test_the_fixture_set_exercises_utilization():
@@ -4062,6 +4379,44 @@ def test_fixture_utilization_is_coherent(path: Path):
     assert dangling_utilization(doc, topo) == []
     assert utilization_table_problems(doc, topo) == []
     assert utilization_window_problems(doc) == []
+    # 1.19.0: utilization computation budget (ADR 0006 O14)
+    assert utilization_window_set_problems(doc) == []
+    assert utilization_plan_problems(doc) == []
+    assert utilization_refresh_problems(doc) == []
+    assert utilization_reason_problems(doc) == []
+    assert utilization_quota_problems(doc) == []
+
+
+def test_the_fixture_set_exercises_the_budget_states():
+    """Every new 1.19.0 state is present in the fixture set. A missing axis is unmeasured
+    on both the engine side (PR-3) and the screen side (U1-U12) (plan §5.2).
+
+    Computing, over budget, a window unread because of the deadline (one short window
+    and one long cell with no carry-over), a long-cell read failure, coarsening, an EC2
+    one-week 300 (no mark), a carried-over cell, the previous-value mark (deadline and
+    read failure), a limit still being checked, the time a limit was read, a limit
+    unread because of the deadline, a utilization failure, and two or more levels.
+    """
+    assert budget_axes_missing([load(p) for p in FIXTURES]) == []
+
+
+def test_budget_axes_detect_a_missing_axis():
+    """Negative pair: a copy with every deadline-unread short window removed leaves that
+    axis empty (so the test above can actually fail)."""
+    docs = [load(p) for p in FIXTURES]
+    for doc in docs:
+        for _, m in _measures(doc):
+            m["windows"] = [
+                w
+                for w in m.get("windows", [])
+                if not (
+                    w["minutes"] in SHORT_WINDOWS
+                    and (w.get("unread") or {}).get("api") == DEADLINE_API
+                )
+            ]
+    assert "deadline_short" in budget_axes_missing(docs)
+    one = [load(UTIL_FIXTURE)]
+    assert "단계 ['level:normal'] — 둘 이상" in budget_axes_missing(one)
 
 
 def test_measure_table_covers_the_schema_enum():
@@ -4077,9 +4432,20 @@ def test_measure_table_covers_the_schema_enum():
 
 def test_utilization_is_not_required():
     """A document from before utilization existed stays valid, which is what makes
-    this a minor version."""
+    this a minor version.
+
+    Changed in 1.19.0 (plan §5.2, §11.5): there is now more than one utilization
+    fixture (`minimal.utilization*`, `relations.utilization*`). The second assertion
+    is widened to "the fixtures carrying utilization are those whose second name part
+    starts with `utilization`", so it still FAILs if another fixture quietly starts
+    carrying utilization.
+    """
     assert "utilization" not in SCHEMA["required"]
-    assert all("utilization" not in load(p) for p in FIXTURES if p != UTIL_FIXTURE)
+    assert "utilization_plan" not in SCHEMA["required"]
+    carrying = {p.name for p in FIXTURES if "utilization" in load(p)}
+    named = {p.name for p in FIXTURES if p.name.split(".")[1].startswith("utilization")}
+    assert carrying == named
+    assert UTIL_FIXTURE.name in carrying
 
 
 # The negative counterparts, each breaking exactly one thing.
@@ -4244,7 +4610,298 @@ def test_window_detects_a_peak_outside_the_window(util):
     assert utilization_window_problems(util)
 
 
-# ---- the five kinds of load balancer target ----------------------------------
+# ---- 1.19.0: utilization computation budget, negative pairs ----
+# (each breaks one place only, plan §11.1 S2-S19)
+
+
+def _m(doc: dict, prefix: str, measure: str) -> dict:
+    return next(
+        m for t, m in _measures(doc) if t.startswith(prefix) and m["measure"] == measure
+    )
+
+
+def _w(doc: dict, prefix: str, measure: str, minutes: int) -> dict:
+    return next(
+        w for w in _m(doc, prefix, measure)["windows"] if w["minutes"] == minutes
+    )
+
+
+def _first(doc: dict, pred) -> dict:
+    return next(w for _, m in _measures(doc) for w in m.get("windows", []) if pred(w))
+
+
+def test_the_new_fixtures_are_valid_1_19_documents(rnd, cut):
+    """Positive pair: documents holding all four new branches, both marks and both
+    limit keys pass the schema (so the negative pairs below cannot pass against a
+    schema that accepts nothing)."""
+    for doc in (rnd, cut, load(FAILED_FIXTURE)):
+        assert errors(doc) == []
+    assert any("pending" in w for _, m in _measures(rnd) for w in m.get("windows", []))
+    assert any(
+        "over_budget" in w for _, m in _measures(rnd) for w in m.get("windows", [])
+    )
+
+
+def test_schema_rejects_a_pending_window_with_a_value(rnd):
+    """S2: a 0 carried while computing would be drawn on screen as "has headroom"
+    (invariant 4)."""
+    _first(rnd, lambda w: w.get("pending"))["peak"] = 0.0
+    assert errors(rnd)
+
+
+def test_schema_rejects_a_pending_short_window(rnd):
+    """S3: the short group is computed every cycle. A short window that could not be
+    done is unread (deadline), not "computing"."""
+    ws = _m(rnd, "ec2_instance/111122223333/us-east-1/i-0abc1234def70001", "bandwidth")[
+        "windows"
+    ]
+    ws[0] = {"minutes": 15, "pending": True}
+    assert errors(rnd)
+
+
+def test_schema_rejects_an_over_budget_window_with_a_time(rnd):
+    """S4: a valueless branch carries no time or step either (a "computed at" on a cell
+    that was not computed makes its age false)."""
+    _first(rnd, lambda w: w.get("over_budget"))["computed_at"] = rnd["run"][
+        "observed_at"
+    ]
+    assert errors(rnd)
+
+
+def test_schema_rejects_two_branches_on_one_window(rnd):
+    """S5: one window cell is exactly one of the four. For a cell that is both "unread"
+    and "computing", the screen cannot know which to say."""
+    _first(rnd, lambda w: "unread" in w and w["minutes"] in LONG_WINDOWS)["pending"] = (
+        True
+    )
+    assert errors(rnd)
+
+
+def test_schema_rejects_coarsened_outside_the_week(rnd):
+    """S6: coarsening is only the week at five minutes. For a month, five minutes is
+    already the retention resolution (ADR 0011 D10)."""
+    _w(rnd, "load_balancer/111122223333/us-east-1/pub-alb", "bandwidth", 43200)[
+        "coarsened"
+    ] = True
+    assert errors(rnd)
+
+
+def test_schema_rejects_limit_pending_with_a_reason(rnd):
+    """S7: "checking" is a limit not yet read, so it has neither an unread reason nor a
+    read time, and the value was divided by the default limit."""
+    a = deepcopy(rnd)
+    _m(a, "vpc/", "vpc_route_tables")["limit_reason"] = {
+        "code": "access_denied",
+        "api": "servicequotas:GetServiceQuota",
+        "message": None,
+    }
+    assert errors(a)
+    b = deepcopy(rnd)
+    _m(b, "vpc/", "vpc_route_tables")["limit_read_at"] = rnd["run"]["observed_at"]
+    assert errors(b)
+    c = deepcopy(rnd)
+    _m(c, "vpc/", "vpc_route_tables")["limit_source"] = "account_quota"
+    assert errors(c)
+
+
+def test_schema_rejects_quota_keys_without_a_quota_code(rnd):
+    """The "checking" mark and the read time only mean something for a service quota
+    (a limit with a code). On subnet IPs (a computed limit) they are false."""
+    a = deepcopy(rnd)
+    _m(a, "subnet/", "ip_addresses")["limit_read_at"] = rnd["run"]["observed_at"]
+    assert errors(a)
+    b = deepcopy(rnd)
+    sub = _m(b, "subnet/", "ip_addresses")
+    sub["limit_pending"], sub["limit_source"] = True, "default_quota"
+    assert errors(b)
+
+
+def test_window_detects_a_300_week_without_coarsened(rnd):
+    """S8: a one-week 300 only with the coarsening mark or on EC2. A TGW one-week 300
+    without the mark makes the screen falsely say the step is "one minute"."""
+    del _w(rnd, "transit_gateway_attachment/", "bandwidth", 10080)["coarsened"]
+    assert errors(rnd) == []
+    assert utilization_window_problems(rnd)
+
+
+def test_plan_detects_a_level_that_disagrees_with_its_windows(rnd, util, cut):
+    """S9: the level agrees with the windows. With an over-budget window but level
+    normal, the menu header and the "!" explanation say different things."""
+    a = deepcopy(rnd)
+    a["utilization_plan"].update(level="over_budget")
+    assert utilization_plan_problems(a) == []
+    a["utilization_plan"].update(
+        level="round_stretched"
+    )  # an over-budget window exists, but the level is not over_budget
+    assert any("규모 초과 창" in p for p in utilization_plan_problems(a))
+    b = deepcopy(util)
+    b["utilization_plan"].update(
+        level="over_budget", round_cycles=24
+    )  # the level is over_budget, but there is no such window
+    assert any("규모 초과 창" in p for p in utilization_plan_problems(b))
+    c = deepcopy(util)  # normal, yet this cycle's one-week cell is coarsened
+    w = _w(c, "load_balancer/", "bandwidth", 10080)
+    w.update(
+        computed_at=c["run"]["observed_at"],
+        step_seconds=COARSE_STEP,
+        coarsened=True,
+        peak_at="2026-01-02T03:00:00Z",
+    )
+    assert any("굵힘" in p for p in utilization_plan_problems(c))
+    d = deepcopy(cut)  # round_stretched, yet this cycle's week cell is at 1 minute
+    w = _w(d, "transit_gateway_attachment/", "bandwidth", 10080)
+    w.update(computed_at=d["run"]["observed_at"], peak_at="2026-01-02T03:00:00Z")
+    assert any("단위 60" in p for p in utilization_plan_problems(d))
+
+
+def test_window_detects_a_carry_older_than_a_day(rnd):
+    """S10: the maximum carry-over age is 24 hours (user decision 2026-11-30), so a trend
+    from three days ago does not look like the trend now."""
+    w = _first(
+        rnd,
+        lambda w: w["minutes"] in LONG_WINDOWS
+        and w.get("computed_at") not in (None, rnd["run"]["observed_at"]),
+    )
+    back = timedelta(hours=25) - (ts(rnd["run"]["observed_at"]) - ts(w["computed_at"]))
+    w["computed_at"] = (ts(w["computed_at"]) - back).strftime("%Y-%m-%dT%H:%M:%SZ")
+    w["peak_at"] = (ts(w["peak_at"]) - back).strftime("%Y-%m-%dT%H:%M:%SZ")
+    assert errors(rnd) == []
+    assert any("이월 나이" in p for p in utilization_window_problems(rnd))
+
+
+def test_window_set_detects_a_missing_window(rnd):
+    """S11: a missing window is a silent absence (the screen draws that window as "?").
+    A cell that could not be done is stated as a branch."""
+    m = _m(rnd, "transit_gateway_attachment/", "packet_rate")
+    m["windows"] = [w for w in m["windows"] if w["minutes"] != 43200]
+    assert errors(rnd) == []
+    assert utilization_window_set_problems(rnd)
+
+
+def test_reason_detects_a_deadline_without_timeout(cut):
+    """S12: a deadline has the one shape `timeout, nettopo:deadline`. With another code
+    the screen reads it as "no permission" and the customer fixes the wrong role."""
+    _first(cut, lambda w: (w.get("unread") or {}).get("api") == DEADLINE_API)["unread"][
+        "code"
+    ] = "access_denied"
+    assert errors(cut) == []
+    assert utilization_reason_problems(cut)
+
+
+def test_reason_detects_a_short_window_read_failure(cut):
+    """A short window is unread only because of the deadline: an API failure on a short
+    read makes the whole measure unread (ADR 0006 O14, "there are only two places a
+    window unread is used")."""
+    _first(cut, lambda w: w["minutes"] == 15 and "unread" in w)["unread"] = {
+        "code": "throttled",
+        "api": "cloudwatch:GetMetricData",
+        "message": "Rate exceeded",
+    }
+    assert errors(cut) == []
+    assert utilization_reason_problems(cut)
+
+
+def test_quota_detects_a_read_time_after_the_observation(rnd):
+    """S13: the time a limit was read is at most that observation (a limit read in the
+    future pushes the next "daily slot" calculation back a day)."""
+    m = next(m for _, m in _measures(rnd) if "limit_read_at" in m)
+    m["limit_read_at"] = "2026-01-03T03:09:05Z"
+    assert errors(rnd) == []
+    assert utilization_quota_problems(rnd)
+
+
+def test_refresh_detects_a_mark_on_a_fresh_cell(rnd):
+    """S14: "previous value, could not recompute" only on a carried-over cell. On a cell
+    computed this cycle, the new value looks like the previous one."""
+    _w(rnd, "transit_gateway_attachment/", "bandwidth", 10080)["refresh_unread"] = {
+        "code": "timeout",
+        "api": DEADLINE_API,
+        "message": None,
+    }
+    assert errors(rnd) == []
+    assert utilization_refresh_problems(rnd)
+
+
+def test_schema_rejects_a_refresh_mark_on_a_short_window(rnd):
+    """S14: a short window is never carried over, so there is no place for the
+    previous-value mark."""
+    _w(rnd, "transit_gateway_attachment/", "bandwidth", 15)["refresh_unread"] = {
+        "code": "timeout",
+        "api": DEADLINE_API,
+        "message": None,
+    }
+    assert errors(rnd)
+
+
+def test_refresh_detects_coarsened_on_ec2(rnd):
+    """S15: five minutes is EC2's native step. Marking it as coarsened raises a false
+    warning that "less is visible because of scale"."""
+    _w(
+        rnd,
+        "ec2_instance/111122223333/us-east-1/i-0abc1234def70001",
+        "bandwidth",
+        10080,
+    )["coarsened"] = True
+    assert errors(rnd) == []
+    assert utilization_refresh_problems(rnd)
+
+
+def test_plan_detects_a_plan_without_the_layer(util):
+    """S16: a level in a document with utilization off makes the screen show a
+    "utilization" section with no basis for it; a document with utilization on but no
+    level is a 1.19.0 engine defect."""
+    off = deepcopy(util)
+    del off["layers"]["utilization"]
+    del off["utilization"]
+    assert any(
+        "layers.utilization 이 없다" in p for p in utilization_plan_problems(off)
+    )
+    bare = deepcopy(util)
+    del bare["utilization_plan"]
+    assert any("utilization_plan 이 없다" in p for p in utilization_plan_problems(bare))
+
+
+def test_plan_detects_round_cycles_that_disagree_with_the_level(util):
+    """S17: cycles per round agree with the level (12 normally, 24 for a stretched
+    round). If they disagree, the menu header's "twice the interval" is false."""
+    util["utilization_plan"]["round_cycles"] = 24
+    assert errors(util) == []
+    assert utilization_plan_problems(util)
+
+
+def test_plan_detects_a_failed_level_with_a_value():
+    """S18: if the utilization stage did not finish because of a tool defect, there can
+    be no values (half-built values are not drawn)."""
+    doc = load(FAILED_FIXTURE)
+    good = load(UTIL_FIXTURE)
+    m = doc["utilization"][0]["measures"][0]
+    del m["unread"]
+    m["windows"] = deepcopy(good["utilization"][0]["measures"][0]["windows"])
+    assert errors(doc) == []
+    assert utilization_plan_problems(doc)
+
+
+def test_schema_rejects_two_marks_on_a_short_window(util):
+    """S19: two marks cannot appear together on a short window either (a gap an
+    independent review found: with the window restriction inside each branch, this
+    passed)."""
+    a = deepcopy(util)
+    a["utilization"][0]["measures"][0]["windows"][0] = {
+        "minutes": 15,
+        "pending": True,
+        "over_budget": True,
+    }
+    assert errors(a)
+    b = deepcopy(util)
+    b["utilization"][0]["measures"][0]["windows"][1] = {
+        "minutes": 60,
+        "over_budget": True,
+        "unread": {"code": "timeout", "api": DEADLINE_API, "message": None},
+    }
+    assert errors(b)
+
+
+# ---- the five kinds of load balancer target (1.15.0, #137) ------------------
 
 TARGET_DETAIL = (
     "health_check_off",

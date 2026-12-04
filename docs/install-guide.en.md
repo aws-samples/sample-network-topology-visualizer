@@ -1,6 +1,6 @@
 # Deployment Guide
 
-This document is the procedure for deploying NetworkTopology into your AWS accounts. What the tool does, the architecture, and costs are in the [README](../README.md). The diagram's on-screen text is in Korean; where this guide quotes a banner or button, it gives the Korean text with its meaning.
+This document is the procedure for deploying NetworkTopology into your AWS accounts. What the tool does, the architecture, and costs are in the [README](../README.md). The diagram's on-screen text is in Korean or English (switch with **KO | EN** at the end of the top bar); where this guide quotes a banner or button, it gives the Korean text with the English screen's text or its meaning.
 
 Terms: the **monitoring account** is where the collector (Stack A) is deployed; **source accounts** are the accounts whose resources appear in the diagram (Stack B). The collector assumes an IAM role in each source account, calls read-only APIs only, and stores results only in the monitoring account's S3 bucket.
 
@@ -271,7 +271,7 @@ aws logs tail /aws/codebuild/nettopo-collector-collector --since 1h --profile "$
 
 The log is in Korean. Look for the account discovery line, for example `계정 자동 발견(ec2:DescribeTransitGatewayAttachments) — 조회한 리전 3개 · 허브 1 + 멤버 1개: …` (account discovery: 3 Regions queried, the monitoring account plus 1 source account), and the account name line, for example `계정 이름 2/2개 읽음` (names read for 2 of 2 accounts).
 
-If you installed with monitoring and utilization, wait a moment after `SUCCEEDED` before downloading. In that installation a signer function publishes `index.html` right after the build, so downloading immediately can return `404` on the first installation or the previous version on an update. On `404`, download again about a minute later (`deploy.sh` waits for the publication before downloading).
+If you installed with monitoring and utilization, wait a moment after `SUCCEEDED` before downloading. In that installation a signer function publishes `index.html` right after the build, so downloading immediately can return `404` on the first installation or the previous version on an update. On `404`, download again about a minute later. `deploy.sh` (install, `--collect`, and `--download`) downloads `index.html` only after confirming it was **published from the current build output**; the publication time alone is not enough, because the five-minute re-publish can read the previous output and write after the new one lands.
 
 If the build ends with `FAILED`, check the CodeBuild log. If it reports account discovery failure, the monitoring account has no Transit Gateway or could not read its attachments. Discovery cannot be relied on here, so add `TargetAccounts=<source account IDs>` with the source accounts you want to the step 2 command and redeploy (see the [Troubleshooting](#troubleshooting) row "Build `FAILED` with account discovery failure in the log").
 
@@ -456,11 +456,11 @@ If you updated an existing stack, get `ARTIFACT_BUCKET` from the artifact bucket
 
 Live monitoring shows the current state of resources on top of the diagram. While it is turned on in the screen, it re-reads the state every 5 minutes by default and replaces the values.
 
-Clicking **모니터링** offers two choices. **구조 조회만** (structure only) shows resource state (healthy / impaired). **지표까지** (with metrics) also reads CloudWatch metrics and shows traffic flow on the lines.
+Clicking **모니터링** offers two choices. **구조 조회만** (Configuration queries only) shows resource state (healthy / impaired). **지표까지** (With metrics) also reads CloudWatch metrics and shows traffic flow on the lines.
 
-The first check runs immediately and then every 5 minutes. Monitoring stops automatically 4 hours after it was turned on, or about 20 minutes after the browser window is closed.
+The first check runs immediately and then every 5 minutes. Monitoring stops automatically 4 hours after it was turned on, or about 20 minutes after all browser windows showing it are closed. Several windows do not overwrite each other: a window opened while monitoring is on shows that another window turned it on and until when, and a change made at the same moment in two windows is reported instead of being lost.
 
-**사용률** (Utilization) shows resource usage and usage relative to a limit. Turn it on in the screen and check that values update.
+**사용률** (Utilization) shows resource usage and usage relative to a limit. Turn it on in the screen and check that values update. The 1-week, 1-month, and 3-month values show **계산 중** (Computing) at first and are usually filled in within about an hour. If you turn utilization off and on again within 24 hours, the previous values reappear right away with their age.
 
 If you open a downloaded `index.html`, live monitoring works for at most about 12 hours from the time of download (less if the temporary credentials used for signing expire sooner). When it stops, download the file again. Opening through the step 6 sharing link gets fresh signatures each time, so this limit does not apply.
 
@@ -520,11 +520,13 @@ To run the steps yourself:
 2. Run the step 2 `deploy` command again. Parameters you do not pass keep their previous values. Re-add `--tags` if you used them. If the template did not change, it ends with `No changes to deploy`; that is expected.
 3. Run step 3.
 
-If monitoring or utilization is enabled, rerun [Prepare the state collection Lambda package](#prepare-the-state-collection-lambda-package) in step 1, then use the step 5 update command to set `StateLambdaSourceKey` to the new key. The key contains a content hash; the same key does not update the code.
+From v1.0.0 or later, only the monitoring account changes: source accounts need no Stack B update. An update also keeps the state function memory (`StateMemoryMb`) as it is.
 
-**This version requires a Stack B update (two WAF read permissions: `wafv2:ListWebACLs` and `wafv2:ListResourcesForWebACL`).** In accounts that are not updated, WAF shows as "확인하지 못했습니다" (could not be checked). If you deployed with 4-C, use the [StackSet update](#update-the-stackset-with-a-new-template) command. Stack A in the monitoring account changes with the update above (rerun `deploy.sh`, or step 2).
+If monitoring or utilization is enabled, rerun [Prepare the state collection Lambda package](#prepare-the-state-collection-lambda-package) in step 1, then use the step 5 update command to set `StateLambdaSourceKey` to the new key. The key contains a content hash; the same key does not update the code. With `deploy.sh`, pass `--monitoring` on every update; without it the monitoring function keeps its old code.
 
-**Account names also require a Stack B update (one permission, `account:GetAccountInformation`, which reads only that account's own name).** Account boxes in the diagram are then titled "account name (masked account ID)". Existing installations must update Stack B in **every source account** to see that account's name (with 4-C, one [StackSet update](#update-the-stackset-with-a-new-template)). Until then the account shows only its ID, as before; its network diagram is unchanged and is not marked "확인하지 못했습니다" (could not be checked). The monitoring account's own name appears after the Stack A update above.
+**A Stack B older than v1.0.0 needs an update (two WAF read permissions: `wafv2:ListWebACLs` and `wafv2:ListResourcesForWebACL`).** In accounts that are not updated, WAF shows as "확인하지 못했습니다" (could not be checked). If you deployed with 4-C, use the [StackSet update](#update-the-stackset-with-a-new-template) command. Stack A in the monitoring account changes with the update above (rerun `deploy.sh`, or step 2).
+
+**Account names also need that update for a Stack B older than v1.0.0 (one permission, `account:GetAccountInformation`, which reads only that account's own name).** Account boxes in the diagram are then titled "account name (masked account ID)". Existing installations must update Stack B in **every source account** to see that account's name (with 4-C, one [StackSet update](#update-the-stackset-with-a-new-template)). Until then the account shows only its ID, as before; its network diagram is unchanged and is not marked "확인하지 못했습니다" (could not be checked). The monitoring account's own name appears after the Stack A update above.
 
 If the new version reads new resource types, redeploy Stack B in the source accounts: for 4-B run the same `deploy` command with the new template; for 4-C use the [StackSet update](#update-the-stackset-with-a-new-template) command. The read permission list lives in Stack B; without the update, those types cannot be read in that account only, and a banner names the account, Region, and types that were missed.
 
@@ -611,7 +613,7 @@ With the wrong Region, `delete-stack` for Stack B still succeeds for a stack tha
 | `1단계 배포 패키지 실패` (step 1, deployment package failed) | Not a git clone · the `--package` file is missing or not a zip | Run from the root of your git clone · if you passed `--package`, check the path |
 | `2단계 스택 A 배포 실패` (step 2, Stack A deployment failed) | The printed CloudFormation reason (permissions, parameter validation, and so on) | Fix the reason and rerun the same command. If it was the first creation, see the `ROLLBACK_COMPLETE` row above |
 | `3단계 수집 빌드 실패` (step 3, collection build failed) | The collection build ended `FAILED` or `TIMED_OUT` | Read the log with the printed `aws logs tail …` command. For account discovery failures, see the "Build `FAILED` with account discovery failure" row |
-| `3단계 페이지 게시 대기 시간 초과` (step 3, timed out waiting for the page) | With monitoring enabled, the signer function has not published the page yet | Download again with `--download` a few minutes later. If it persists, read the printed signer function log |
+| `3단계 페이지 게시 대기 시간 초과` (step 3, timed out waiting for the page) | With monitoring enabled, the signer function has not yet published the page for the current build (`페이지 게시 대기 실패`), or a new version was published during the download so the downloaded page does not match the current build (`다이어그램 확인 실패`) | Download again with `--download` a few minutes later. If it persists, read the printed signer function log |
 | `6단계 서명 키 확인 실패` (step 6, signing key check failed) | Stack C exists but the private key file is missing · a different key was given · a rotation is already in progress | Pass the original private key with `--viewer-key`. If it is lost, rotate with `--viewer --rotate-key --no-overlap --days N` |
 | `6단계 스택 C 배포 실패` (step 6, Stack C deployment failed) | The printed CloudFormation reason | Fix the reason and retry |
 | `6단계 링크 발급 실패` (step 6, link issuance failed) | `infra/issue-viewer-link.sh` failed (no Stack C output · openssl) | Check Stack C and retry |
@@ -640,6 +642,7 @@ Only the commonly used parameters are listed. See the `Parameters` section of ea
 | `ViewerOrigin` | Optional. Stack C address `https://` + its `ViewerDomain` output; narrows the bucket CORS rule to it ([Optional hardening](#optional-hardening)) | Empty | No |
 | `ViewerDistributionId` | Optional. Stack C output `DistributionId`; only that distribution may read `index.html` from the bucket | Empty | No |
 | `StateLambdaSourceKey` | S3 key of the monitoring and utilization Lambda zip. Empty creates no resources for either feature | Empty | No |
+| `StateMemoryMb` | Memory in MB (512 to 4096) for the monitoring and utilization Lambda. Raise it if that function's CloudWatch log shows the warning line `Low memory headroom … consider raising StateMemoryMb` (85% or more of memory used). Re-running `deploy.sh` keeps an existing stack's value | `2048` | No |
 | `FlowLogReading` | VPC flow log reading (`ENABLED` / `DISABLED`). Works only in installations that set `StateLambdaSourceKey` | `DISABLED` | No |
 | `FlowLogGroupNamePrefixes` | CloudWatch Logs flow log group names to read (full names, comma-separated) | Empty | No |
 | `LogRetentionDays` | CodeBuild log retention in days | `30` | No |

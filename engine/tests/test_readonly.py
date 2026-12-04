@@ -11,11 +11,21 @@
 from __future__ import annotations
 
 import ast
+import json
+import os
+import struct
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 from botocore.config import Config
-from botocore.exceptions import ClientError, EndpointConnectionError
+from botocore.exceptions import (
+    ClientError,
+    EndpointConnectionError,
+    UnknownServiceError,
+)
+from botocore.utils import parse_timestamp
 from nettopo import awsguard
 from nettopo.awsguard import ReadOnlyViolation
 
@@ -217,6 +227,313 @@ def test_assumed_session_inherits_the_read_only_guard():
     )
     with pytest.raises(ReadOnlyViolation):
         client.create_vpc(CidrBlock="10.0.0.0/16")
+
+
+# --- 지표 클라이언트의 빠른 시각 해석(계획 §6.2 · §11.2 E11) ---------------
+#
+# 지표(`cloudwatch`) 클라이언트만 시각을 UTC 로 바로 만든다(botocore 기본 = 시각마다 `tzlocal()`). 재는 것 셋:
+# ① 같은 응답 바이트(JSON · CBOR)에서 두 해석의 순간이 같다(시간대 · 소수 초 · 일광 절약 경계) ② 1층 클라이언트 · 그 뒤에 같은 세션으로
+# 만든 클라이언트는 기본 해석 그대로(새지 않는다 · 만들다 실패해도) ③ 빠른 해석 클라이언트도 가드가 쓰기를 막는다.
+
+_TAG_EPOCH = object()
+
+
+def _cbor_head(major: int, n: int) -> bytes:
+    if n < 24:
+        return bytes([major << 5 | n])
+    for ai, size in ((24, 1), (25, 2), (26, 4), (27, 8)):
+        if n < 1 << (8 * size):
+            return bytes([major << 5 | ai]) + n.to_bytes(size, "big")
+    raise ValueError(n)
+
+
+def _cbor(value) -> bytes:
+    """RFC 8949 의 필요한 만큼(양의 정수 · 실수 · 글자 · 배열 · 지도 · 태그 1 = 에포크 시각)."""
+    if isinstance(value, tuple) and value[0] is _TAG_EPOCH:
+        return bytes([6 << 5 | 1]) + _cbor(value[1])
+    if isinstance(value, bool):
+        return b"\xf5" if value else b"\xf4"
+    if isinstance(value, int):
+        return _cbor_head(0, value)
+    if isinstance(value, float):
+        return b"\xfb" + struct.pack(">d", value)
+    if isinstance(value, str):
+        data = value.encode("utf-8")
+        return _cbor_head(3, len(data)) + data
+    if isinstance(value, list):
+        return _cbor_head(4, len(value)) + b"".join(_cbor(v) for v in value)
+    if isinstance(value, dict):
+        return _cbor_head(5, len(value)) + b"".join(
+            _cbor(k) + _cbor(v) for k, v in value.items()
+        )
+    raise TypeError(type(value))
+
+
+# 정수 초 · 소수 초 · 반 마이크로초 · 2038 경계 · 미국 일광 절약 시작/끝(겹치는 1시간 양쪽)
+_EPOCHS = (
+    1764460800,
+    1764460860.0,
+    1764460800.5,
+    1764460800.123456,
+    1764460800.0000005,
+    1250000000.25,
+    2147483648,
+    1772953200,
+    1793509200,
+    1793512800,
+)
+
+
+# 🔴 botocore 1.43 은 CloudWatch 를 `json` 으로 부른다 — 모델의 `protocols` 는 CBOR 이 먼저지만 botocore 의 우선순위
+#   (`utils.PRIORITY_ORDERED_SUPPORTED_PROTOCOLS`)가 `json` 을 먼저 고른다. 시각은 둘 다 에포크 초 숫자다(JSON 숫자 · CBOR 태그 1).
+#   클라이언트 시험은 그 클라이언트가 실제로 쓰는 형식으로 응답을 짓고, 해석기 시험은 두 형식을 다 잰다(botocore 가 바뀌어도).
+_WIRE = {
+    "json": {"Content-Type": "application/x-amz-json-1.0"},
+    "smithy-rpc-v2-cbor": {
+        "smithy-protocol": "rpc-v2-cbor",
+        "Content-Type": "application/cbor",
+    },
+}
+
+
+def _metric_answer(protocol: str, epochs=_EPOCHS) -> tuple[bytes, dict[str, str]]:
+    result = {
+        "Id": "u0",
+        "StatusCode": "Complete",
+        "Values": [float(i) for i in range(len(epochs))],
+    }
+    if protocol == "json":
+        body = json.dumps(
+            {
+                "MetricDataResults": [{**result, "Timestamps": list(epochs)}],
+                "Messages": [],
+            }
+        ).encode()
+    elif protocol == "smithy-rpc-v2-cbor":
+        stamps = [(_TAG_EPOCH, e) for e in epochs]
+        body = _cbor(
+            {"MetricDataResults": [{**result, "Timestamps": stamps}], "Messages": []}
+        )
+    else:
+        raise AssertionError(f"모르는 지표 응답 형식: {protocol}")
+    return body, dict(_WIRE[protocol])
+
+
+def _answer_with(client, event: str, body: bytes, headers: dict[str, str]) -> None:
+    """보내기 직전에 가로채 정해 둔 응답을 돌려준다(네트워크 0 — 가드는 그보다 먼저 돈다)."""
+    from botocore.awsrequest import AWSResponse
+
+    def before_send(request, **_):
+        response = AWSResponse(request.url, 200, headers, None)
+        response._content = body
+        return response
+
+    client.meta.events.register(event, before_send)
+
+
+def _stamps(client) -> list[datetime]:
+    body, headers = _metric_answer(client.meta.service_model.resolved_protocol)
+    _answer_with(client, "before-send.cloudwatch", body, headers)
+    response = client.get_metric_data(
+        MetricDataQueries=[
+            {
+                "Id": "u0",
+                "MetricStat": {
+                    "Metric": {"Namespace": "AWS/NATGateway", "MetricName": "BytesOut"},
+                    "Period": 60,
+                    "Stat": "Sum",
+                },
+            }
+        ],
+        StartTime=datetime(2026, 11, 29, tzinfo=timezone.utc),
+        EndTime=datetime(2026, 11, 30, tzinfo=timezone.utc),
+    )
+    return response["MetricDataResults"][0]["Timestamps"]
+
+
+def _metric_client(**kw):
+    return awsguard.read_only_client(
+        "cloudwatch",
+        region_name="us-east-1",
+        endpoint_url=DEAD_ENDPOINT,
+        config=NO_RETRY,
+        **kw,
+    )
+
+
+class _LocalZone:
+    """프로세스 시간대(`TZ`)를 잠시 바꾼다 — botocore 기본 해석의 `tzlocal()` 이 그 시간대를 읽는다. 끝나면 되돌린다."""
+
+    def __init__(self, zone: str) -> None:
+        self._zone = zone
+        self._saved: str | None = None
+
+    def __enter__(self) -> None:
+        self._saved = os.environ.get("TZ")
+        os.environ["TZ"] = self._zone
+        time.tzset()
+
+    def __exit__(self, *_exc) -> None:
+        if self._saved is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = self._saved
+        time.tzset()
+
+
+@pytest.mark.parametrize("zone", ["Asia/Seoul", "America/New_York", "UTC"])
+def test_fast_metric_timestamps_are_the_same_instants(zone):
+    """① 실제 응답 바이트(그 클라이언트가 쓰는 형식 — 지금은 JSON 에포크 초)를 기본 해석과 빠른 해석으로 각각 읽는다 — UTC 순간이 같다.
+
+    🔴 `==` 로 견주지 않는다 — 시간대가 다른 두 시각은 일광 절약의 겹치는 1시간에서 순간이 같아도 `!=` 다(PEP 495). 엔진이 쓰는 대로
+    UTC 로 바꿔 견준다(`metrics._stamp`). 판별력: 기본 해석의 시간대는 `tzlocal` 이다(UTC 가 아니다) — 두 해석이 정말 다른 길이다.
+    """
+    with _LocalZone(zone):
+        slow = _stamps(_metric_client())
+        fast = _stamps(_metric_client(utc_timestamps=True))
+        # 🔴 그 시간대 안에서 바꾼다 — `tzlocal` 은 오프셋을 **쓸 때** 프로세스 시간대로 다시 센다(되돌린 뒤 바꾸면 2009년 뉴욕이
+        #    1시간 밀린다 · 실측). 엔진은 해석한 자리에서 바로 UTC 로 바꾼다(`metrics._stamp`).
+        slow_utc = [t.astimezone(timezone.utc) for t in slow]
+    assert len(slow) == len(fast) == len(_EPOCHS)
+    assert slow_utc == fast
+    assert all(t.tzinfo is timezone.utc for t in fast)
+    assert all(t.tzinfo is not timezone.utc for t in slow), (
+        "전제: 기본 해석은 다른 길이다"
+    )
+
+
+@pytest.mark.parametrize("protocol", sorted(_WIRE))
+def test_fast_parser_reads_both_metric_wire_formats_to_the_same_instants(protocol):
+    """①′ 해석기 수준 — JSON(에포크 숫자)과 CBOR(태그 1) 두 형식 모두 빠른 해석의 순간 = 기본 해석의 순간(시간대 둘).
+
+    지금 botocore 는 CloudWatch 에 JSON 을 쓰지만 모델은 CBOR 을 먼저 적는다 — 우선순위가 바뀌어도 같은 뜻이어야 한다.
+    """
+    from botocore.parsers import ResponseParserFactory
+
+    shape = (
+        _metric_client()
+        .meta.service_model.operation_model("GetMetricData")
+        .output_shape
+    )
+    body, headers = _metric_answer(protocol)
+    response = {"body": body, "headers": headers, "status_code": 200}
+    for zone in ("America/New_York", "Asia/Seoul"):
+        with _LocalZone(zone):
+            slow = (
+                ResponseParserFactory().create_parser(protocol).parse(response, shape)
+            )
+            fast = (
+                awsguard._utc_parsers().create_parser(protocol).parse(response, shape)
+            )
+            slow_at = slow["MetricDataResults"][0]["Timestamps"]
+            slow_utc = [
+                t.astimezone(timezone.utc) for t in slow_at
+            ]  # 그 시간대 안에서(위 시험 주석)
+        fast_at = fast["MetricDataResults"][0]["Timestamps"]
+        assert len(fast_at) == len(_EPOCHS)
+        assert slow_utc == fast_at
+        assert all(t.tzinfo is timezone.utc for t in fast_at)
+        assert all(t.tzinfo is not timezone.utc for t in slow_at)
+
+
+def test_fast_timestamp_parser_falls_back_to_the_botocore_default():
+    """숫자가 아니면(ISO 문자열 · 숫자 문자열) botocore 기본 그대로 · 범위 밖 숫자도 기본의 예외를 그대로 낸다."""
+    for value in ("2026-11-30T01:24:00Z", "2026-11-30T10:24:00+09:00", "1764460800"):
+        assert awsguard._utc_timestamp(value) == parse_timestamp(value)
+    for value in (0, 1.5, 1764460800, 1764460800.25):
+        assert awsguard._utc_timestamp(value) == parse_timestamp(value).astimezone(
+            timezone.utc
+        )
+    with pytest.raises(Exception) as default:
+        parse_timestamp(1e20)
+    with pytest.raises(type(default.value)):
+        awsguard._utc_timestamp(1e20)
+
+
+def _ecs_created_at(client) -> datetime:
+    body = json.dumps(
+        {
+            "services": [{"serviceName": "orders", "createdAt": 1764460800.5}],
+            "failures": [],
+        }
+    ).encode()
+    _answer_with(
+        client, "before-send.ecs", body, {"Content-Type": "application/x-amz-json-1.1"}
+    )
+    return client.describe_services(services=["orders"])["services"][0]["createdAt"]
+
+
+def test_only_the_metric_client_gets_the_fast_parser():
+    """② 세션 캐시(`cli._SessionCache`) — 같은 계정 세션에서 지표(`cloudwatch`)만 빠른 해석 · 1층(`ecs` · JSON 에포크 시각)은 기본.
+
+    그 뒤에 같은 세션으로 플래그 없이 만든 지표 클라이언트도 기본이다 — 부품을 되돌렸다(새지 않는다).
+    """
+    from nettopo.cli import _SessionCache
+
+    cache = _SessionCache(
+        profile=None, role_name="NetworkReadOnlyRole", caller_account="111122223333"
+    )
+    metric = cache.client("111122223333", "us-east-1", "cloudwatch")
+    layer1 = cache.client("111122223333", "us-east-1", "ecs")
+    assert all(t.tzinfo is timezone.utc for t in _stamps(metric))
+    assert _ecs_created_at(layer1).tzinfo is not timezone.utc, (
+        "1층 클라이언트에 빠른 해석이 샜다"
+    )
+    later = awsguard.read_only_client(
+        "cloudwatch", session=cache._sessions["111122223333"], region_name="us-east-1"
+    )
+    assert all(t.tzinfo is not timezone.utc for t in _stamps(later))
+
+
+def test_the_parser_swap_is_undone_even_when_client_creation_fails():
+    """만드는 도중 예외가 나도 세션의 해석기 부품은 원래 것으로 돌아온다(`finally`) — 안 그러면 그 뒤 모든 클라이언트에 샌다."""
+    session = awsguard.read_only_session(region_name="us-east-1")
+    botocore_session = awsguard._BOTOCORE_OF[session]
+    before = botocore_session.get_component("response_parser_factory")
+    with pytest.raises(UnknownServiceError):
+        awsguard.read_only_client(
+            "no-such-service",
+            session=session,
+            region_name="us-east-1",
+            utc_timestamps=True,
+        )
+    assert botocore_session.get_component("response_parser_factory") is before
+    later = awsguard.read_only_client(
+        "cloudwatch",
+        session=session,
+        region_name="us-east-1",
+        endpoint_url=DEAD_ENDPOINT,
+        config=NO_RETRY,
+    )
+    assert all(t.tzinfo is not timezone.utc for t in _stamps(later))
+
+
+def _never_sent(client) -> None:
+    def refuse(request, **_):
+        raise AssertionError(
+            f"쓰기 요청이 가드를 지나 보내기 직전까지 왔다: {request.url}"
+        )
+
+    client.meta.events.register("before-send", refuse)
+
+
+def test_metric_client_with_the_fast_parser_still_blocks_writes():
+    """③ 빠른 해석 지표 클라이언트(직접 · 세션 캐시) — 쓰기는 가드가 네트워크 **전에** 막는다 · 읽기는 네트워크까지 간다."""
+    from nettopo.cli import _SessionCache
+
+    direct = _metric_client(utc_timestamps=True)
+    cached = _SessionCache(
+        profile=None, role_name="NetworkReadOnlyRole", caller_account="111122223333"
+    ).client("111122223333", "us-east-1", "cloudwatch")
+    for client in (direct, cached):
+        _never_sent(client)
+        with pytest.raises(ReadOnlyViolation):
+            client.put_metric_data(
+                Namespace="Custom/Nettopo",
+                MetricData=[{"MetricName": "m", "Value": 1.0}],
+            )
+    with pytest.raises(EndpointConnectionError):
+        _metric_client(utc_timestamps=True).list_metrics()
 
 
 # --- 자격증명 해석은 가드 대상이 아니다 ------------------------------------

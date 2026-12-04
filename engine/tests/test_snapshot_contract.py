@@ -137,7 +137,7 @@ def test_flags_are_never_omitted(validator):
     assert [n["id"] for n in document["nodes"] if "partial" not in n] == []
 
     # 엣지는 이 얇은 슬라이스에서 아직 나오지 않으므로 모델 수준에서 잰다.
-    # 🔴 id 는 **엔진 문법**(`<type>|<source>|<target>`, `collect.py:257`)이어야 한다 — 손으로 쓴
+    # 🔴 id 는 **엔진 문법**(`<type>|<source>|<target>`, `collect.py:351`)이어야 한다 — 손으로 쓴
     # 슬래시 꼴을 두면 이 테스트가 「스키마가 받는 바이트」를 재지 않는다(2026-09-23 실측: 계약에
     # `edge_id` 패턴이 없어 가짜 문법이 통과하고 있었다).
     source, target = f"account/{ACCOUNT}", f"region/{ACCOUNT}/{REGION}"

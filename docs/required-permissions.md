@@ -217,9 +217,9 @@ CloudWatch 지표는 네임스페이스로 권한을 좁힐 수 없습니다. �
 
 | 액션 | 왜 필요한가 | 리소스 범위 |
 |---|---|---|
-| `s3:GetObject` | 화면의 켜기 · 끄기 신호와 최신 구조 읽기 | 산출물 버킷의 키 다섯 개(`control/desired.json` · `structure-latest.json` · `structure-previous.json` · `state-latest.json` · `snapshots/structure/*`) |
+| `s3:GetObject` | 화면의 켜기 · 끄기 신호와 최신 구조 읽기 · 사용량을 다시 켤 때 마지막 사용량 기록 읽기 | 산출물 버킷의 키 여섯 개(`control/desired.json` · `structure-latest.json` · `structure-previous.json` · `state-latest.json` · `state-utilization-latest.json` · `snapshots/structure/*`) |
 | `s3:ListBucket` | 없는 키와 권한 거부를 구별 | 산출물 버킷 |
-| `s3:PutObject` | 상태 기록 | `snapshots/state/*` · `state-latest.json` 만 |
+| `s3:PutObject` | 상태 기록 · 사용량을 끈 동안 마지막 사용량 기록 보관(다시 켜면 1주 · 1달 · 3달 추세를 이어서 보여 준다 · 화면은 이 키를 읽지 않는다) | `snapshots/state/*` · `state-latest.json` · `state-utilization-latest.json` 만 |
 | `logs:CreateLogStream` | 함수 로그 | 이 함수의 로그 그룹 |
 | `logs:PutLogEvents` | 함수 로그 | 같음 |
 | `sqs:SendMessage` | 실패한 주기 보관 | 이 스택의 실패 보관 큐 |

@@ -3,6 +3,11 @@
 Place nodes in the owner account if in scope, or the querying account
 otherwise. Record out-of-scope owners that differ from the querying
 account in attributes.owner_account_id.
+
+A TGW is a regional resource and the typical case of cross-account sharing
+(RAM): a hub account owns it and member accounts create the attachments. Owner
+attribution is done by `ctx.attribute` (ADR 0002 section 2). Attachments are a
+separate type (`transit_gateway_attachment.py`).
 """
 
 from __future__ import annotations
@@ -20,6 +25,7 @@ SPEC = Spec(
 )
 
 
+# `Options` key -> attribute name (field order of the console "Details" view)
 _OPTION_KEYS = (
     ("AssociationDefaultRouteTableId", "association_default_route_table_id"),
     ("DefaultRouteTablePropagation", "default_route_table_propagation"),
@@ -52,6 +58,7 @@ def _options(item: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
 
 def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft | None:
     if gone("transit_gateway", item.get("State")):
+        # AWS says the resource no longer exists, so no node (`base.GONE_STATES`).
         return None
     tags = tags_of(item)
     owner, extra = ctx.attribute(item)
@@ -71,6 +78,10 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft | None:
             "default_route_table_association": str(
                 options.get("DefaultRouteTableAssociation") or ""
             ),
+            # 2.13.0, console TGW "Details" (user decision 2026-10-24, from
+            # `Options` of the listing response). Values stay in AWS vocabulary
+            # (`enable`/`disable`); the UI translates them to console wording.
+            # Keys missing from the response are not created.
             **_options(item, options),
             **extra,
         },

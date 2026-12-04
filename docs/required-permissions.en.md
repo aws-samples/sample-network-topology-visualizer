@@ -217,9 +217,9 @@ To read the monitoring account itself it carries **the same actions under the sa
 
 | Action | Why it is needed | Resource scope |
 |---|---|---|
-| `s3:GetObject` | Reading the screen's on/off signal and the latest structure | Five keys in the artifact bucket (`control/desired.json`, `structure-latest.json`, `structure-previous.json`, `state-latest.json`, `snapshots/structure/*`) |
+| `s3:GetObject` | Reading the screen's on/off signal and the latest structure, and reading the last utilization record when utilization is turned back on | Six keys in the artifact bucket (`control/desired.json`, `structure-latest.json`, `structure-previous.json`, `state-latest.json`, `state-utilization-latest.json`, `snapshots/structure/*`) |
 | `s3:ListBucket` | Telling a missing key apart from a denied one | The artifact bucket |
-| `s3:PutObject` | Recording state | Only `snapshots/state/*` and `state-latest.json` |
+| `s3:PutObject` | Recording state, and keeping the last utilization record while utilization is off (when it is turned back on, the 1-week, 1-month, and 3-month trends continue; the screen does not read this key) | Only `snapshots/state/*`, `state-latest.json`, and `state-utilization-latest.json` |
 | `logs:CreateLogStream` | Function logs | This function's log group |
 | `logs:PutLogEvents` | Function logs | Same |
 | `sqs:SendMessage` | Keeping a failed cycle | This stack's dead-letter queue |

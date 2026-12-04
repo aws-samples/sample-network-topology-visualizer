@@ -6,10 +6,13 @@
 
 from __future__ import annotations
 
+import difflib
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pytest
+import util_golden
 from fakes import (
     ACCOUNT,
     REGION,
@@ -20,7 +23,17 @@ from fakes import (
     series_key,
 )
 from nettopo.model import CoverageEntry, Node, Reason, Scope, Snapshot
-from nettopo.utilization import compute_utilization
+from nettopo.utilization import (
+    BUDGET,
+    MAX_POINTS_PER_CALL,
+    UtilizationResult,
+    compute_utilization,
+)
+
+# 이 파일은 **접기**(D2 · D3 · D5 — 가장 바빴던 단위 · 평균 · 칸 고르기 · 한도 출처)를 잰다 → 긴 칸을 한 주기에 전부 계산하는 예산으로 돈다
+#   (한 바퀴 = 1주기 · 조각 = 긴 칸 전부). 나눠서 계산하기(D9) · 사다리(D10) · 한도 차례(D11)는 `test_utilization_budget.py` 가 잰다.
+#   🔴 제품의 계획은 늘 나눠서다 — 이 예산은 시험만 쓴다(계수는 CLI 로 열지 않는다 · 계획 §3.5).
+FULL = replace(BUDGET, round_cycles=1, round_cycles_stretched=1)
 
 AT = "2026-10-04T12:00:30Z"
 END = datetime(2026, 10, 4, 12, 0, 30, tzinfo=timezone.utc)
@@ -112,7 +125,7 @@ def minutes(days: float, value: Any) -> dict[datetime, float]:
     }
 
 
-def run(
+def run_result(
     topology: dict[str, Any],
     cw: Any,
     quotas: Any | None = None,
@@ -120,7 +133,7 @@ def run(
     at: str = AT,
     previous: dict[str, Any] | None = None,
     snapshot: Snapshot | None = None,
-) -> list[dict[str, Any]]:
+) -> UtilizationResult:
     clients = {"cloudwatch": cw, "service-quotas": quotas or FakeServiceQuotas()}
     make = factory_by_service(clients)
     return compute_utilization(
@@ -130,6 +143,21 @@ def run(
         quota_factory=make,
         at=at,
         previous=previous,
+        budget=FULL,
+    )
+
+
+def run(
+    topology: dict[str, Any],
+    cw: Any,
+    quotas: Any | None = None,
+    *,
+    at: str = AT,
+    previous: dict[str, Any] | None = None,
+    snapshot: Snapshot | None = None,
+) -> list[dict[str, Any]]:
+    return run_result(
+        topology, cw, quotas, at=at, previous=previous, snapshot=snapshot
     ).items
 
 
@@ -751,57 +779,11 @@ def test_subnet_ips_unread_when_the_state_read_failed() -> None:
     assert m["unread"]["code"] == "access_denied" and "now" not in m
 
 
-# ─────────────────────────────────────────────── 이월(D5 · D6)
-
-
-def as_previous(items: list[dict[str, Any]]) -> dict[str, Any]:
-    return {"utilization": items}
-
-
-def test_long_windows_and_quotas_ride_forward_within_the_hour() -> None:
-    series = {tgw_key("BytesIn"): minutes(8, busy_hour_daily)}
-    topo = {
-        "nodes": tgw_topology()["nodes"] + rt_topology()["nodes"][1:],
-        "edges": tgw_topology()["edges"],
-    }
-    first = run(
-        topo,
-        FakeMinuteCloudWatch(series),
-        FakeServiceQuotas(applied={"L-93826ACB": 1000.0}),
-    )
-
-    later = "2026-10-04T12:10:30Z"
-    cw = FakeMinuteCloudWatch(series)
-    quotas = FakeServiceQuotas(applied={"L-93826ACB": 2000.0})
-    second = run(topo, cw, quotas, at=later, previous=as_previous(first))
-    att = nid("transit_gateway_attachment", ATT)
-    assert window(measure(second, att, "bandwidth"), 10080) == window(
-        measure(first, att, "bandwidth"), 10080
-    )
-    assert window(measure(second, att, "bandwidth"), 15)["computed_at"] == later
-    spans = {
-        round((c["EndTime"] - c["StartTime"]).total_seconds() / 3600) for c in cw.calls
-    }
-    assert spans == {24}, "1시간 안에는 긴 묶음을 읽지 않는다"
-    assert quotas.calls == [], "1시간 안에는 한도를 읽지 않는다"
-    assert (
-        measure(second, nid("route_table", "rtb-0aaa1111"), "routes_ipv4")["limit"]
-        == 1000
-    )
-
-    hour_later = "2026-10-04T13:00:30Z"
-    third = run(
-        topo,
-        FakeMinuteCloudWatch(series),
-        quotas,
-        at=hour_later,
-        previous=as_previous(second),
-    )
-    assert window(measure(third, att, "bandwidth"), 10080)["computed_at"] == hour_later
-    assert (
-        measure(third, nid("route_table", "rtb-0aaa1111"), "routes_ipv4")["limit"]
-        == 2000
-    )
+# ─────────────────────────────────────────────── 이월(D9 · D11 — 관측 1.19.0)
+# 🔁 PR-3(계획 §11.5 G-T) — 옛 `test_long_windows_and_quotas_ride_forward_within_the_hour`(「1시간 안엔 긴 묶음·한도를 안 읽는다 ·
+#    1시간 뒤엔 둘 다」)는 **틀린 규칙**이 됐다: 긴 칸은 매 주기 ⌈칸 ÷ R⌉ 개씩 읽고(D9), 한도는 키마다 하루 자리에 읽는다(D11).
+#    같은 뜻(이월된 칸은 직전 줄 그대로 · 짧은 창은 매 주기 새로 · 한도는 정한 때에만 다시 읽는다)을 새 규칙으로 재는 시험 =
+#    `test_utilization_budget.py` 의 `test_long_cells_ride_forward_and_refresh_by_rounds`(E3) · `test_quotas_refresh_daily`(E7).
 
 
 def test_same_input_same_bytes() -> None:
@@ -845,12 +827,13 @@ def test_plans_from_real_collector_output_and_satisfies_the_schema() -> None:
         for k, v in vars(module).items()
         if k.startswith("QUOTA_") and isinstance(v, tuple)
     }
-    items = run(
+    result = run_result(
         topology,
         FakeMinuteCloudWatch(),
         FakeServiceQuotas(defaults=defaults),
         snapshot=state,
     )
+    items = result.items
     document, _ = build_observation(
         state,
         topology=topology,
@@ -858,6 +841,7 @@ def test_plans_from_real_collector_output_and_satisfies_the_schema() -> None:
         tool_version="test",
         metrics=layer,
         utilization=items,
+        utilization_plan=result.plan_doc,
     )
     root = Path(__file__).resolve().parents[2]
     schema = json.loads(
@@ -927,10 +911,18 @@ def test_utilization_stands_without_the_metric_layer() -> None:
         SUPPORTED_RESOURCE_TYPES, "2026-10-04T11:00:00Z", False
     ).to_document()
     state = snap(OBSERVED_RESOURCE_TYPES, AT, True)
-    items = run(topology, FakeMinuteCloudWatch(), FakeServiceQuotas(), snapshot=state)
+    result = run_result(
+        topology, FakeMinuteCloudWatch(), FakeServiceQuotas(), snapshot=state
+    )
+    items = result.items
     assert items, "전제: 사용률 행이 있다"
     document, _ = build_observation(
-        state, topology=topology, observed_at=AT, tool_version="test", utilization=items
+        state,
+        topology=topology,
+        observed_at=AT,
+        tool_version="test",
+        utilization=items,
+        utilization_plan=result.plan_doc,
     )
     schema = json.loads(
         (
@@ -1131,3 +1123,171 @@ def test_rds_connections_ride_with_throughput() -> None:
     assert (conns["kind"], conns["unit"]) == ("rate", "count")
     assert "total_unit" not in conns
     assert window(conns, 15)["peak"] == 0
+
+
+# ─────────────────────────────────────────────── 계산 효율(PR-1 · 계획 §6.1 · §11.2 E10 · E10b) — 결과 바이트 그대로
+
+
+@pytest.mark.parametrize("name", sorted(util_golden.SCENARIOS))
+def test_outputs_match_the_pre_pr1_golden_files(name: str) -> None:
+    """E10 — PR-1(빠른 시각 해석 · 접기 · 측정 순서 묶음 · 받자마자 접기)은 결과를 **한 바이트도** 바꾸지 않는다.
+
+    황금 파일 = PR-1 **전** 코드가 같은 시나리오로 쓴 산출(`util_golden.py` — 픽스처 구조 전부 · 가짜 수집기 출력 · 창 시작·끝에
+    걸친 점 · 순서 뒤섞임 · 장 사이 중복 · 소수 초 · 시각 모양 · 동점 · NaN · 이월 · 곳 실패 · 같은 계열 둘). 첫 장 요청 기록
+    (곳 · 창 · 단위 · 질의 수)과 질의 전체도 같다 = 호출 수가 같고 같은 계열을 한 번씩 묻는다.
+    """
+    # 🔁 PR-3 — 같은 일(한 바퀴 = 1주기 · 조각 = 긴 칸 전부)을 시켜 정규형(`util_golden.normalize` — PR-3 이 일부러 바꾼 두 가지:
+    #    한도를 읽은 시각 키 · 호출 기록의 순서)으로 견준다. 창 값 · 질의 전체 · 호출 하나하나는 황금 파일의 바이트 그대로여야 한다.
+    import json
+
+    def dump(doc: Any) -> str:
+        return json.dumps(
+            util_golden.normalize(doc), indent=2, sort_keys=True, ensure_ascii=False
+        )
+
+    want = dump(json.loads(util_golden.golden_path(name).read_text(encoding="utf-8")))
+    got = dump(util_golden.SCENARIOS[name]())
+    if got != want:
+        diff = list(
+            difflib.unified_diff(
+                want.splitlines(), got.splitlines(), "golden", "now", lineterm="", n=2
+            )
+        )
+        pytest.fail(
+            f"{name}: 황금 파일과 다르다({len(diff)}줄)\n" + "\n".join(diff[:60])
+        )
+
+
+class DenseCloudWatch:
+    """모든 단위에 점이 있는 가짜(묻는 창·단위대로) — 받아 간 점의 수를 센다."""
+
+    def __init__(self) -> None:
+        self.points = 0
+
+    def get_metric_data(self, **kwargs: Any) -> dict[str, Any]:
+        start = int(kwargs["StartTime"].timestamp())
+        end = int(kwargs["EndTime"].timestamp())
+        results = []
+        for query in kwargs["MetricDataQueries"]:
+            period = int(query["MetricStat"]["Period"])
+            stamps = [
+                datetime.fromtimestamp(t, timezone.utc)
+                for t in range(start, end, period)
+            ]
+            self.points += len(stamps)
+            results.append(
+                {
+                    "Id": query["Id"],
+                    "StatusCode": "Complete",
+                    "Timestamps": stamps,
+                    "Values": [1.0] * len(stamps),
+                }
+            )
+        return {"MetricDataResults": results, "Messages": []}
+
+
+def test_points_held_at_once_stay_within_two_batches() -> None:
+    """E10 — 받자마자 접고 버린다: 동시에 쥔 점 ≤ 묶음 둘(측정 하나의 계열이 한 호출에 드는 한).
+
+    옛 코드는 모든 읽기의 점을 끝까지 쥐었다. NAT 8개 = 계열 24개 × (1440 + 10080 + 8640 + 2160) 점 — 다 쥐면 상한의 2배를 넘는다.
+    1주 읽기(한 호출 10계열 = 100,800 점)에서 NAT 하나의 계열이 두 묶음에 걸친다(10번째 · 11번째) → 둘째 묶음까지 받은 뒤 접는다.
+    """
+    nats = [
+        node("nat_gateway", f"nat-0aaa1111bbbb{i:04d}", state="available")
+        for i in range(8)
+    ]
+    cw = DenseCloudWatch()
+    make = factory_by_service({"cloudwatch": cw, "service-quotas": FakeServiceQuotas()})
+    result = compute_utilization(
+        {"nodes": nats, "edges": []},
+        None,
+        metric_factory=make,
+        quota_factory=make,
+        at=AT,
+        budget=FULL,  # 긴 칸 전부 — 받는 양이 가장 큰 주기(옛 「전부 계산」)에서 쥐는 점을 잰다
+    )
+    assert cw.points > 4 * MAX_POINTS_PER_CALL, "전제: 다 쥐면 묶음 넷을 넘는 양이다"
+    assert result.held_points_max >= MAX_POINTS_PER_CALL, (
+        "계수기가 아무것도 안 잰다 — 1주 묶음 하나만 해도 100,800 점이다"
+    )
+    assert result.held_points_max <= 2 * MAX_POINTS_PER_CALL, (
+        f"동시에 쥔 점 {result.held_points_max} > 묶음 둘"
+    )
+    # 결과는 그대로 — 모든 단위가 찬 「항상 보낸다」 계열: 덮은 시간 = 기간 전체
+    bw = measure(result.items, nats[3]["id"], "bandwidth")
+    assert [w["covered_seconds"] for w in bw["windows"]] == [
+        m * 60 for m in (15, 60, 1440, 10080, 43200, 129600)
+    ]
+
+
+def _cache(node_id: str, native: str, count: int) -> dict[str, Any]:
+    raw = node("elasticache_cluster", native, num_cache_nodes=count)
+    return {**raw, "id": nid("elasticache_cluster", node_id)}
+
+
+def _cache_series(native: str, count: int) -> dict[tuple, dict[datetime, float]]:
+    out: dict[tuple, dict[datetime, float]] = {}
+    for index in range(1, count + 1):
+        dims = {"CacheClusterId": native, "CacheNodeId": f"{index:04d}"}
+        out[series_key("AWS/ElastiCache", "NetworkBytesIn", dims)] = minutes(
+            8, lambda m, k=index: float(k * 10 + m.hour)
+        )
+        out[series_key("AWS/ElastiCache", "NetworkBytesOut", dims)] = minutes(
+            8, lambda m, k=index: float(k + (m.minute % 7))
+        )
+    return out
+
+
+def test_a_series_two_measures_share_is_asked_once_and_held_for_both() -> None:
+    """E10b — 두 측정이 같은 계열을 쓰면(지금 구조 0건 · 옛 코드 = 집합으로 한 번) 처음 쓰는 측정의 묶음에서 **한 번만** 묻고,
+    뒤 측정이 접힐 때까지 쥔다.
+
+    클러스터 `c1` 을 가리키는 노드 둘 — A(캐시 노드 2개) · B(3개) — 가 계열 4개를 나눠 쓴다. 측정 순서로 A 와 B 사이에 다른 클러스터
+    셋(계열 12개)이 끼어, 1주 읽기(한 호출 10계열)에서 B 의 새 계열(0003)은 **다음 묶음**에 든다 → 나눠 쓰는 계열을 A 가 접힐 때
+    버리면 B 의 0001 · 0002 칸이 빈다.
+    """
+    a = _cache("c1", "c1", 2)
+    b = _cache("c3", "c1", 3)
+    between = [_cache(f"c2{x}", f"c2{x}", 2) for x in "abc"]
+    series = _cache_series("c1", 3)
+    for x in "abc":
+        series.update(_cache_series(f"c2{x}", 2))
+    cw = FakeMinuteCloudWatch(series)
+    items = run({"nodes": [a, *between, b], "edges": []}, cw)
+    asked = [
+        (
+            tuple(
+                sorted(
+                    (d["Name"], d["Value"])
+                    for d in q["MetricStat"]["Metric"]["Dimensions"]
+                )
+            ),
+            q["MetricStat"]["Metric"]["MetricName"],
+            q["MetricStat"]["Period"],
+            c["StartTime"],
+        )
+        for c in cw.calls
+        for q in c["MetricDataQueries"]
+    ]
+    distinct = 6 + 3 * 4  # c1 의 0001~0003 × 방향 둘 + 사이 클러스터 셋
+    assert len(asked) == len(set(asked)) == distinct * 4, (
+        "같은 (계열, 읽기)를 두 번 물었거나 빠뜨렸다"
+    )
+    week = [c for c in cw.calls if c["EndTime"] - c["StartTime"] == timedelta(days=7)]
+    assert [len(c["MetricDataQueries"]) for c in week] == [10, 8], (
+        "전제: 1주 읽기가 두 묶음이고 B 의 새 계열이 둘째 묶음에 있다"
+    )
+    alone = run(
+        {"nodes": [_cache("c1", "c1", 3)], "edges": []}, FakeMinuteCloudWatch(series)
+    )
+    assert (
+        measure(items, b["id"], "bandwidth")["windows"]
+        == measure(alone, nid("elasticache_cluster", "c1"), "bandwidth")["windows"]
+    ), "B 가 나눠 쓰는 계열을 못 받았다(먼저 버렸다)"
+    two = run(
+        {"nodes": [_cache("c1", "c1", 2)], "edges": []}, FakeMinuteCloudWatch(series)
+    )
+    assert (
+        measure(items, a["id"], "bandwidth")["windows"]
+        == measure(two, nid("elasticache_cluster", "c1"), "bandwidth")["windows"]
+    )

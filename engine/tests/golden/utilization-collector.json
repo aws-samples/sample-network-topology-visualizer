@@ -1,0 +1,2958 @@
+{
+  "calls": [
+    [
+      "111122223333",
+      "us-east-1",
+      "2026-10-03T12:00:00Z",
+      "2026-10-04T12:00:00Z",
+      [
+        60
+      ],
+      50
+    ],
+    [
+      "111122223333",
+      "us-east-1",
+      "2026-10-03T12:00:00Z",
+      "2026-10-04T12:00:00Z",
+      [
+        300
+      ],
+      4
+    ],
+    [
+      "111122223333",
+      "us-east-1",
+      "2026-09-27T12:00:00Z",
+      "2026-10-04T12:00:00Z",
+      [
+        60
+      ],
+      10
+    ],
+    [
+      "111122223333",
+      "us-east-1",
+      "2026-09-27T12:00:00Z",
+      "2026-10-04T12:00:00Z",
+      [
+        60
+      ],
+      10
+    ],
+    [
+      "111122223333",
+      "us-east-1",
+      "2026-09-27T12:00:00Z",
+      "2026-10-04T12:00:00Z",
+      [
+        60
+      ],
+      10
+    ],
+    [
+      "111122223333",
+      "us-east-1",
+      "2026-09-27T12:00:00Z",
+      "2026-10-04T12:00:00Z",
+      [
+        60
+      ],
+      10
+    ],
+    [
+      "111122223333",
+      "us-east-1",
+      "2026-09-27T12:00:00Z",
+      "2026-10-04T12:00:00Z",
+      [
+        60
+      ],
+      10
+    ],
+    [
+      "111122223333",
+      "us-east-1",
+      "2026-09-27T12:00:00Z",
+      "2026-10-04T12:00:00Z",
+      [
+        300
+      ],
+      4
+    ],
+    [
+      "111122223333",
+      "us-east-1",
+      "2026-09-04T12:00:00Z",
+      "2026-10-04T12:00:00Z",
+      [
+        300
+      ],
+      11
+    ],
+    [
+      "111122223333",
+      "us-east-1",
+      "2026-09-04T12:00:00Z",
+      "2026-10-04T12:00:00Z",
+      [
+        300
+      ],
+      11
+    ],
+    [
+      "111122223333",
+      "us-east-1",
+      "2026-09-04T12:00:00Z",
+      "2026-10-04T12:00:00Z",
+      [
+        300
+      ],
+      11
+    ],
+    [
+      "111122223333",
+      "us-east-1",
+      "2026-09-04T12:00:00Z",
+      "2026-10-04T12:00:00Z",
+      [
+        300
+      ],
+      11
+    ],
+    [
+      "111122223333",
+      "us-east-1",
+      "2026-09-04T12:00:00Z",
+      "2026-10-04T12:00:00Z",
+      [
+        300
+      ],
+      10
+    ],
+    [
+      "111122223333",
+      "us-east-1",
+      "2026-07-06T12:00:00Z",
+      "2026-10-04T12:00:00Z",
+      [
+        3600
+      ],
+      46
+    ],
+    [
+      "111122223333",
+      "us-east-1",
+      "2026-07-06T12:00:00Z",
+      "2026-10-04T12:00:00Z",
+      [
+        3600
+      ],
+      8
+    ]
+  ],
+  "items": [
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 764.027,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 3140.0,
+              "peak_at": "2026-10-04T11:47:00Z",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 138969.571
+            },
+            {
+              "average": 1115.731,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "peak": 6655.867,
+              "peak_at": "2026-10-04T11:09:00Z",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 729406.286
+            },
+            {
+              "average": 858.221,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86400,
+              "minutes": 1440,
+              "peak": 6655.867,
+              "peak_at": "2026-10-04T11:09:00Z",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 14400732.857
+            },
+            {
+              "average": 827.467,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 604800,
+              "minutes": 10080,
+              "peak": 6666.133,
+              "peak_at": "2026-10-01T08:53:00Z",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 98547572.0
+            },
+            {
+              "average": 168.166,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 2592000,
+              "minutes": 43200,
+              "peak": 1332.96,
+              "peak_at": "2026-09-25T17:25:00Z",
+              "peak_direction": "in",
+              "step_seconds": 300,
+              "total": 84769456.714
+            },
+            {
+              "average": 14.161,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7776000,
+              "minutes": 129600,
+              "peak": 111.009,
+              "peak_at": "2026-09-24T14:00:00Z",
+              "peak_direction": "in",
+              "step_seconds": 3600,
+              "total": 16817915.286
+            }
+          ]
+        }
+      ],
+      "target_id": "cloudfront/111122223333/global/E1AAAAAAAAAAAA"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 0.391,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 4.0,
+              "peak_at": "2026-10-04T11:58:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 44.0
+            },
+            {
+              "average": 0.369,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "peak": 4.133,
+              "peak_at": "2026-10-04T11:01:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 166.0
+            },
+            {
+              "average": 0.198,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86400,
+              "minutes": 1440,
+              "peak": 5.2,
+              "peak_at": "2026-10-03T21:51:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 2139.0
+            },
+            {
+              "average": 0.036,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 604800,
+              "minutes": 10080,
+              "peak": 5.2,
+              "peak_at": "2026-10-03T09:17:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 2691.0
+            },
+            {
+              "average": 0.002,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 2592000,
+              "minutes": 43200,
+              "peak": 0.933,
+              "peak_at": "2026-10-04T09:45:00Z",
+              "peak_direction": "out",
+              "step_seconds": 300,
+              "total": 537.0
+            },
+            {
+              "average": 0.0,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7776000,
+              "minutes": 129600,
+              "peak": 0.042,
+              "peak_at": "2026-10-04T10:00:00Z",
+              "peak_direction": "out",
+              "step_seconds": 3600,
+              "total": 29.0
+            }
+          ]
+        }
+      ],
+      "target_id": "cloudfront/111122223333/global/E2BBBBBBBBBBBB"
+    },
+    {
+      "measures": [
+        {
+          "kind": "count",
+          "limit": 6,
+          "limit_scope": "resource",
+          "limit_source": "fixed",
+          "measure": "dxgw_transit_gateways",
+          "now": {
+            "used": 0
+          },
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 30,
+          "limit_scope": "resource",
+          "limit_source": "fixed",
+          "measure": "dxgw_virtual_interfaces",
+          "now": {
+            "used": 2
+          },
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 20,
+          "limit_scope": "resource",
+          "limit_source": "fixed",
+          "measure": "dxgw_virtual_private_gateways",
+          "now": {
+            "used": 1
+          },
+          "unit": "count"
+        }
+      ],
+      "target_id": "direct_connect_gateway/111122223333/global/0a0b0c0d-0aaa-1111-bbbb-0000aaaa1111"
+    },
+    {
+      "measures": [
+        {
+          "kind": "count",
+          "limit": 6,
+          "limit_scope": "resource",
+          "limit_source": "fixed",
+          "measure": "dxgw_transit_gateways",
+          "now": {
+            "used": 1
+          },
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 30,
+          "limit_scope": "resource",
+          "limit_source": "fixed",
+          "measure": "dxgw_virtual_interfaces",
+          "now": {
+            "used": 0
+          },
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 20,
+          "limit_scope": "resource",
+          "limit_source": "fixed",
+          "measure": "dxgw_virtual_private_gateways",
+          "now": {
+            "used": 0
+          },
+          "unit": "count"
+        }
+      ],
+      "target_id": "direct_connect_gateway/111122223333/global/0f0e0d0c-0aaa-1111-bbbb-0000bbbb2222"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 19377.533,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 48902.0,
+              "peak_at": "2026-10-04T11:46:00Z",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 2180497.5
+            },
+            {
+              "average": 23453.55,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "peak": 49674.0,
+              "peak_at": "2026-10-04T11:26:00Z",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 10557412.5
+            },
+            {
+              "average": 24465.117,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7200,
+              "minutes": 1440,
+              "peak": 49732.0,
+              "peak_at": "2026-10-04T10:14:00Z",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 22084740.0
+            },
+            {
+              "average": 24465.117,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7200,
+              "minutes": 10080,
+              "peak": 49732.0,
+              "peak_at": "2026-10-04T10:14:00Z",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 22502257.5
+            },
+            {
+              "average": 24069.833,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7200,
+              "minutes": 43200,
+              "peak": 48870.0,
+              "peak_at": "2026-10-04T11:00:00Z",
+              "peak_direction": "in",
+              "step_seconds": 300,
+              "total": 23769225.0
+            },
+            {
+              "average": 27640.5,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7200,
+              "minutes": 129600,
+              "peak": 48870.0,
+              "peak_at": "2026-10-04T11:00:00Z",
+              "peak_direction": "in",
+              "step_seconds": 3600,
+              "total": 31441950.0
+            }
+          ]
+        }
+      ],
+      "target_id": "direct_connect_virtual_interface/111122223333/us-east-1/dxvif-fg0aaa1111"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 7.0,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 39.0,
+              "peak_at": "2026-10-04T11:53:00Z",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 735.0
+            },
+            {
+              "average": 7.286,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "peak": 39.0,
+              "peak_at": "2026-10-04T11:53:00Z",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 2677.5
+            },
+            {
+              "average": 26950.0,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 5580,
+              "minutes": 1440,
+              "peak": 26950.0,
+              "peak_at": "2026-10-04T10:27:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 255780.0
+            },
+            {
+              "average": 26950.0,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 5580,
+              "minutes": 10080,
+              "peak": 26950.0,
+              "peak_at": "2026-10-04T10:27:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 268305.0
+            },
+            {
+              "average": 6.651,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 108000,
+              "minutes": 43200,
+              "peak": 39.0,
+              "peak_at": "2026-10-03T13:10:00Z",
+              "peak_direction": "in",
+              "step_seconds": 300,
+              "total": 69337.5
+            },
+            {
+              "average": 3.208,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 108000,
+              "minutes": 129600,
+              "peak": 39.0,
+              "peak_at": "2026-10-04T04:00:00Z",
+              "peak_direction": "in",
+              "step_seconds": 3600,
+              "total": 34650.0
+            }
+          ]
+        }
+      ],
+      "target_id": "direct_connect_virtual_interface/111122223333/us-east-1/dxvif-fg0bbb2222"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 30682.0,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 47470.0,
+              "peak_at": "2026-10-04T11:57:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 3451725.0
+            },
+            {
+              "average": 26886.317,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "peak": 49718.0,
+              "peak_at": "2026-10-04T11:10:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 12098842.5
+            },
+            {
+              "average": 24810.832,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86400,
+              "minutes": 1440,
+              "peak": 49972.0,
+              "peak_at": "2026-10-03T23:21:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 267956985.0
+            },
+            {
+              "average": 24863.19,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 604800,
+              "minutes": 10080,
+              "peak": 49998.0,
+              "peak_at": "2026-09-28T15:29:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 1879657192.5
+            },
+            {
+              "average": 24988.422,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 777600,
+              "minutes": 43200,
+              "peak": 49981.0,
+              "peak_at": "2026-09-27T23:05:00Z",
+              "peak_direction": "out",
+              "step_seconds": 300,
+              "total": 2428874625.0
+            },
+            {
+              "average": 23333.657,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 777600,
+              "minutes": 129600,
+              "peak": 49481.0,
+              "peak_at": "2026-09-29T19:00:00Z",
+              "peak_direction": "out",
+              "step_seconds": 3600,
+              "total": 2268031500.0
+            }
+          ]
+        }
+      ],
+      "target_id": "direct_connect_virtual_interface/111122223333/us-east-1/dxvif-fg0ccc3333"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": null,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 0,
+              "minutes": 15,
+              "peak": null,
+              "step_seconds": 300,
+              "total": null
+            },
+            {
+              "average": null,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 0,
+              "minutes": 60,
+              "peak": null,
+              "step_seconds": 300,
+              "total": null
+            },
+            {
+              "average": 0.298,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 71100,
+              "minutes": 1440,
+              "peak": 59.726,
+              "peak_at": "2026-10-04T09:25:00Z",
+              "peak_direction": "out",
+              "step_seconds": 300,
+              "total": 2652.571
+            },
+            {
+              "average": 0.448,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 251100,
+              "minutes": 10080,
+              "peak": 162.67,
+              "peak_at": "2026-10-02T22:10:00Z",
+              "peak_direction": "out",
+              "step_seconds": 300,
+              "total": 14068.429
+            },
+            {
+              "average": 0.448,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 251100,
+              "minutes": 43200,
+              "peak": 162.67,
+              "peak_at": "2026-10-02T22:10:00Z",
+              "peak_direction": "out",
+              "step_seconds": 300,
+              "total": 14068.429
+            },
+            {
+              "average": 0.337,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 118800,
+              "minutes": 129600,
+              "peak": 11.107,
+              "peak_at": "2026-10-03T03:00:00Z",
+              "peak_direction": "out",
+              "step_seconds": 3600,
+              "total": 4998.286
+            }
+          ]
+        }
+      ],
+      "target_id": "ec2_instance/111122223333/us-east-1/i-0aaa1111bbbb2222"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 44.141,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 94.419,
+              "peak_at": "2026-10-04T11:50:00Z",
+              "peak_direction": "in",
+              "step_seconds": 300,
+              "total": 4965.857
+            },
+            {
+              "average": 97.717,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "peak": 179.379,
+              "peak_at": "2026-10-04T11:00:00Z",
+              "peak_direction": "in",
+              "step_seconds": 300,
+              "total": 43972.571
+            },
+            {
+              "average": 94.335,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86400,
+              "minutes": 1440,
+              "peak": 190.217,
+              "peak_at": "2026-10-03T21:05:00Z",
+              "peak_direction": "in",
+              "step_seconds": 300,
+              "total": 1024206.714
+            },
+            {
+              "average": 94.138,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 108000,
+              "minutes": 10080,
+              "peak": 190.217,
+              "peak_at": "2026-10-03T21:05:00Z",
+              "peak_direction": "in",
+              "step_seconds": 300,
+              "total": 1276251.429
+            },
+            {
+              "average": 94.138,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 108000,
+              "minutes": 43200,
+              "peak": 190.217,
+              "peak_at": "2026-10-03T21:05:00Z",
+              "peak_direction": "in",
+              "step_seconds": 300,
+              "total": 1276251.429
+            },
+            {
+              "average": 8.575,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 108000,
+              "minutes": 129600,
+              "peak": 14.948,
+              "peak_at": "2026-10-04T11:00:00Z",
+              "peak_direction": "in",
+              "step_seconds": 3600,
+              "total": 115760.857
+            }
+          ]
+        }
+      ],
+      "target_id": "ec2_instance/111122223333/us-east-1/i-0bbb2222cccc3333"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 137.167,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 720,
+              "minutes": 15,
+              "peak": 658.4,
+              "peak_at": "2026-10-04T11:48:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 65438.5
+            },
+            {
+              "average": 133.912,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3540,
+              "minutes": 60,
+              "peak": 658.4,
+              "peak_at": "2026-10-04T11:05:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 318594.0
+            },
+            {
+              "average": 83.849,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86100,
+              "minutes": 1440,
+              "peak": 658.4,
+              "peak_at": "2026-10-03T12:18:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 7290956.0
+            },
+            {
+              "average": 82.251,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 604800,
+              "minutes": 10080,
+              "peak": 658.4,
+              "peak_at": "2026-09-27T12:00:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 31656965.5
+            },
+            {
+              "average": 16.532,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 2592000,
+              "minutes": 43200,
+              "peak": 131.68,
+              "peak_at": "2026-09-04T12:45:00Z",
+              "peak_direction": "out",
+              "step_seconds": 300,
+              "total": 10496340.0
+            },
+            {
+              "average": 1.36,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7758000,
+              "minutes": 129600,
+              "peak": 10.973,
+              "peak_at": "2026-07-07T09:00:00Z",
+              "peak_direction": "out",
+              "step_seconds": 3600,
+              "total": 1733264.0
+            }
+          ]
+        }
+      ],
+      "target_id": "elasticache_cluster/111122223333/us-east-1/app-memcached"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 1006.489,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 6300.267,
+              "peak_at": "2026-10-04T11:54:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 113230.0
+            },
+            {
+              "average": 699.842,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3240,
+              "minutes": 60,
+              "peak": 6300.267,
+              "peak_at": "2026-10-04T11:54:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 289608.5
+            },
+            {
+              "average": 813.796,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86220,
+              "minutes": 1440,
+              "peak": 6666.4,
+              "peak_at": "2026-10-04T09:58:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 8892900.5
+            },
+            {
+              "average": 822.799,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 107760,
+              "minutes": 10080,
+              "peak": 6666.4,
+              "peak_at": "2026-10-04T09:58:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 11887994.0
+            },
+            {
+              "average": 192.178,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 107400,
+              "minutes": 43200,
+              "peak": 1307.867,
+              "peak_at": "2026-10-03T17:00:00Z",
+              "peak_direction": "out",
+              "step_seconds": 300,
+              "total": 3334275.5
+            },
+            {
+              "average": 31.797,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 100800,
+              "minutes": 129600,
+              "peak": 108.989,
+              "peak_at": "2026-10-03T17:00:00Z",
+              "peak_direction": "out",
+              "step_seconds": 3600,
+              "total": 475946.5
+            }
+          ]
+        }
+      ],
+      "target_id": "elasticache_cluster/111122223333/us-east-1/app-redis-001"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 1.582,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 5.2,
+              "peak_at": "2026-10-04T11:56:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 178.0
+            },
+            {
+              "average": 1.278,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "peak": 5.2,
+              "peak_at": "2026-10-04T11:11:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 575.0
+            },
+            {
+              "average": 0.927,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86400,
+              "minutes": 1440,
+              "peak": 5.2,
+              "peak_at": "2026-10-03T12:09:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 10016.0
+            },
+            {
+              "average": 0.915,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 604800,
+              "minutes": 10080,
+              "peak": 5.2,
+              "peak_at": "2026-09-27T13:19:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 69155.0
+            },
+            {
+              "average": 0.176,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 2592000,
+              "minutes": 43200,
+              "peak": 1.04,
+              "peak_at": "2026-09-05T12:45:00Z",
+              "peak_direction": "out",
+              "step_seconds": 300,
+              "total": 56889.0
+            },
+            {
+              "average": 0.014,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7776000,
+              "minutes": 129600,
+              "peak": 0.087,
+              "peak_at": "2026-07-06T15:00:00Z",
+              "peak_direction": "out",
+              "step_seconds": 3600,
+              "total": 13667.0
+            }
+          ]
+        }
+      ],
+      "target_id": "elasticache_cluster/111122223333/us-east-1/app-redis-002"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "invocations",
+          "total_unit": "count",
+          "unit": "count_per_second",
+          "windows": [
+            {
+              "average": 53.04,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 112.15,
+              "peak_at": "2026-10-04T11:49:00Z",
+              "step_seconds": 60,
+              "total": 47736.286
+            },
+            {
+              "average": 52.647,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "peak": 113.274,
+              "peak_at": "2026-10-04T11:14:00Z",
+              "step_seconds": 60,
+              "total": 189529.714
+            },
+            {
+              "average": 59.271,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86400,
+              "minutes": 1440,
+              "peak": 118.96,
+              "peak_at": "2026-10-03T19:39:00Z",
+              "step_seconds": 60,
+              "total": 5121043.571
+            },
+            {
+              "average": 10.565,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 604800,
+              "minutes": 10080,
+              "peak": 118.995,
+              "peak_at": "2026-10-03T06:13:00Z",
+              "step_seconds": 60,
+              "total": 6389655.714
+            },
+            {
+              "average": 0.509,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 2592000,
+              "minutes": 43200,
+              "peak": 23.586,
+              "peak_at": "2026-10-04T07:20:00Z",
+              "step_seconds": 300,
+              "total": 1318735.286
+            },
+            {
+              "average": 0.015,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7776000,
+              "minutes": 129600,
+              "peak": 1.925,
+              "peak_at": "2026-10-03T22:00:00Z",
+              "step_seconds": 3600,
+              "total": 120124.286
+            }
+          ]
+        }
+      ],
+      "target_id": "lambda_function/111122223333/us-east-1/nightly-report"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "invocations",
+          "total_unit": "count",
+          "unit": "count_per_second",
+          "windows": [
+            {
+              "average": 48.008,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 82.3,
+              "peak_at": "2026-10-04T11:50:00Z",
+              "step_seconds": 60,
+              "total": 43207.5
+            },
+            {
+              "average": 40.121,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "peak": 82.3,
+              "peak_at": "2026-10-04T11:05:00Z",
+              "step_seconds": 60,
+              "total": 144436.5
+            },
+            {
+              "average": 40.007,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86400,
+              "minutes": 1440,
+              "peak": 82.3,
+              "peak_at": "2026-10-03T12:15:00Z",
+              "step_seconds": 60,
+              "total": 3456600.0
+            },
+            {
+              "average": 7.16,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 604800,
+              "minutes": 10080,
+              "peak": 82.3,
+              "peak_at": "2026-10-03T06:00:00Z",
+              "step_seconds": 60,
+              "total": 4330626.0
+            },
+            {
+              "average": 0.35,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 2592000,
+              "minutes": 43200,
+              "peak": 16.46,
+              "peak_at": "2026-10-03T06:00:00Z",
+              "step_seconds": 300,
+              "total": 906123.0
+            },
+            {
+              "average": 0.007,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7776000,
+              "minutes": 129600,
+              "peak": 1.372,
+              "peak_at": "2026-10-03T06:00:00Z",
+              "step_seconds": 3600,
+              "total": 51849.0
+            }
+          ]
+        }
+      ],
+      "target_id": "lambda_function/111122223333/us-east-1/orders-worker"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 219.467,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 493.8,
+              "peak_at": "2026-10-04T11:45:00Z",
+              "step_seconds": 60,
+              "total": 24690.0
+            },
+            {
+              "average": 318.227,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "peak": 658.4,
+              "peak_at": "2026-10-04T11:01:00Z",
+              "step_seconds": 60,
+              "total": 143202.0
+            },
+            {
+              "average": 27.433,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86400,
+              "minutes": 1440,
+              "peak": 658.4,
+              "peak_at": "2026-10-04T10:05:00Z",
+              "step_seconds": 60,
+              "total": 296280.0
+            },
+            {
+              "average": 3.919,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 604800,
+              "minutes": 10080,
+              "peak": 658.4,
+              "peak_at": "2026-10-04T10:05:00Z",
+              "step_seconds": 60,
+              "total": 296280.0
+            },
+            {
+              "average": 0.194,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 2592000,
+              "minutes": 43200,
+              "peak": 131.68,
+              "peak_at": "2026-10-04T10:05:00Z",
+              "step_seconds": 300,
+              "total": 62959.5
+            },
+            {
+              "average": 0.0,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7776000,
+              "minutes": 129600,
+              "peak": 0.0,
+              "peak_at": "2026-10-04T10:00:00Z",
+              "step_seconds": 3600,
+              "total": 0.0
+            }
+          ]
+        },
+        {
+          "kind": "events",
+          "limit": null,
+          "limit_source": null,
+          "measure": "rejected_connections",
+          "unit": "count",
+          "windows": [
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "step_seconds": 60,
+              "sum": 51
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "step_seconds": 60,
+              "sum": 226
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86400,
+              "minutes": 1440,
+              "step_seconds": 60,
+              "sum": 586
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 604800,
+              "minutes": 10080,
+              "step_seconds": 60,
+              "sum": 586
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 2592000,
+              "minutes": 43200,
+              "step_seconds": 300,
+              "sum": 150
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7776000,
+              "minutes": 129600,
+              "step_seconds": 3600,
+              "sum": 0
+            }
+          ]
+        }
+      ],
+      "target_id": "load_balancer/111122223333/us-east-1/app-alb"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": null,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 0,
+              "minutes": 15,
+              "peak": null,
+              "step_seconds": 60,
+              "total": null
+            },
+            {
+              "average": 197.112,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3360,
+              "minutes": 60,
+              "peak": 6607.2,
+              "peak_at": "2026-10-04T11:36:00Z",
+              "step_seconds": 60,
+              "total": 82787.0
+            },
+            {
+              "average": 187.071,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 5940,
+              "minutes": 1440,
+              "peak": 6607.2,
+              "peak_at": "2026-10-04T11:36:00Z",
+              "step_seconds": 60,
+              "total": 138900.0
+            },
+            {
+              "average": 187.071,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 5940,
+              "minutes": 10080,
+              "peak": 6607.2,
+              "peak_at": "2026-10-04T11:36:00Z",
+              "step_seconds": 60,
+              "total": 138900.0
+            },
+            {
+              "average": 92.87,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 4200,
+              "minutes": 43200,
+              "peak": 1300.187,
+              "peak_at": "2026-10-04T10:50:00Z",
+              "step_seconds": 300,
+              "total": 48757.0
+            },
+            {
+              "average": null,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 0,
+              "minutes": 129600,
+              "peak": null,
+              "step_seconds": 3600,
+              "total": null
+            }
+          ]
+        },
+        {
+          "kind": "events",
+          "limit": null,
+          "limit_source": null,
+          "measure": "port_allocation_errors",
+          "unit": "count",
+          "windows": [
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 0,
+              "minutes": 15,
+              "no_points": true,
+              "step_seconds": 60
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 0,
+              "minutes": 60,
+              "no_points": true,
+              "step_seconds": 60
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 0,
+              "minutes": 1440,
+              "no_points": true,
+              "step_seconds": 60
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 0,
+              "minutes": 10080,
+              "no_points": true,
+              "step_seconds": 60
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 0,
+              "minutes": 43200,
+              "no_points": true,
+              "step_seconds": 300
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 0,
+              "minutes": 129600,
+              "no_points": true,
+              "step_seconds": 3600
+            }
+          ]
+        }
+      ],
+      "target_id": "load_balancer/111122223333/us-east-1/old-nlb"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 2870.542,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 5901.6,
+              "peak_at": "2026-10-04T11:54:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 333282.857
+            },
+            {
+              "average": 2513.948,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3540,
+              "minutes": 60,
+              "peak": 6450.667,
+              "peak_at": "2026-10-04T11:36:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 1124177.857
+            },
+            {
+              "average": 2661.819,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86340,
+              "minutes": 1440,
+              "peak": 6664.133,
+              "peak_at": "2026-10-03T18:41:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 28939930.714
+            },
+            {
+              "average": 2628.849,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 108000,
+              "minutes": 10080,
+              "peak": 6664.133,
+              "peak_at": "2026-10-03T18:41:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 36875739.429
+            },
+            {
+              "average": 532.95,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 108000,
+              "minutes": 43200,
+              "peak": 1331.76,
+              "peak_at": "2026-10-03T21:20:00Z",
+              "peak_direction": "out",
+              "step_seconds": 300,
+              "total": 7454820.0
+            },
+            {
+              "average": 40.887,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 108000,
+              "minutes": 129600,
+              "peak": 109.991,
+              "peak_at": "2026-10-03T16:00:00Z",
+              "peak_direction": "out",
+              "step_seconds": 3600,
+              "total": 577079.857
+            }
+          ]
+        },
+        {
+          "kind": "events",
+          "limit": null,
+          "limit_source": null,
+          "measure": "port_allocation_errors",
+          "unit": "count",
+          "windows": [
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "step_seconds": 60,
+              "sum": 343373
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "step_seconds": 60,
+              "sum": 1398212
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86400,
+              "minutes": 1440,
+              "step_seconds": 60,
+              "sum": 2875795
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 604800,
+              "minutes": 10080,
+              "step_seconds": 60,
+              "sum": 2875795
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 2592000,
+              "minutes": 43200,
+              "step_seconds": 300,
+              "sum": 499533
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7776000,
+              "minutes": 129600,
+              "step_seconds": 3600,
+              "sum": 88273
+            }
+          ]
+        }
+      ],
+      "target_id": "nat_gateway/111122223333/us-east-1/nat-0eee5555ffff6666"
+    },
+    {
+      "measures": [
+        {
+          "kind": "count",
+          "limit": 20,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "network_acl_entries",
+          "now": {
+            "used": 1
+          },
+          "part": "ingress",
+          "quota_code": "L-2AEEBF1A",
+          "unit": "count"
+        }
+      ],
+      "target_id": "network_acl/111122223333/us-east-1/acl-0aaa1111bbbb2222"
+    },
+    {
+      "measures": [
+        {
+          "kind": "count",
+          "limit": 20,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "network_acl_entries",
+          "now": {
+            "used": 1
+          },
+          "part": "ingress",
+          "quota_code": "L-2AEEBF1A",
+          "unit": "count"
+        }
+      ],
+      "target_id": "network_acl/111122223333/us-east-1/acl-0bbb2222cccc3333"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 219.467,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 658.4,
+              "peak_at": "2026-10-04T11:59:00Z",
+              "peak_az": "us-east-1a",
+              "step_seconds": 60,
+              "total": 30869.5
+            },
+            {
+              "average": 743.912,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "peak": 5831.867,
+              "peak_at": "2026-10-04T11:14:00Z",
+              "peak_az": "us-east-1a",
+              "step_seconds": 60,
+              "total": 363326.0
+            },
+            {
+              "average": 805.639,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86400,
+              "minutes": 1440,
+              "peak": 6656.133,
+              "peak_at": "2026-10-03T19:48:00Z",
+              "peak_az": "us-east-1a",
+              "step_seconds": 60,
+              "total": 9637230.0
+            },
+            {
+              "average": 140.12,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 604800,
+              "minutes": 10080,
+              "peak": 6656.133,
+              "peak_at": "2026-10-03T19:48:00Z",
+              "peak_az": "us-east-1a",
+              "step_seconds": 60,
+              "total": 11796659.5
+            },
+            {
+              "average": 6.8,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 2592000,
+              "minutes": 43200,
+              "peak": 1326.24,
+              "peak_at": "2026-10-03T14:20:00Z",
+              "peak_az": "us-east-1a",
+              "step_seconds": 300,
+              "total": 2421176.0
+            },
+            {
+              "average": 0.147,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7776000,
+              "minutes": 129600,
+              "peak": 94.347,
+              "peak_at": "2026-10-04T06:00:00Z",
+              "peak_az": "us-east-1a",
+              "step_seconds": 3600,
+              "total": 166919.5
+            }
+          ]
+        }
+      ],
+      "target_id": "network_firewall/111122223333/us-east-1/app-fw"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 19752.0,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 39504.0,
+              "peak_at": "2026-10-04T11:48:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 3041245.714
+            },
+            {
+              "average": 28215.736,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3240,
+              "minutes": 60,
+              "peak": 41369.143,
+              "peak_at": "2026-10-04T11:11:00Z",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 10528384.286
+            },
+            {
+              "average": 29184.558,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86100,
+              "minutes": 1440,
+              "peak": 57125.714,
+              "peak_at": "2026-10-04T00:11:00Z",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 301794047.143
+            },
+            {
+              "average": 28789.389,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 107940,
+              "minutes": 10080,
+              "peak": 57125.714,
+              "peak_at": "2026-10-04T00:11:00Z",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 373403335.714
+            },
+            {
+              "average": 27088.249,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 106500,
+              "minutes": 43200,
+              "peak": 56448.0,
+              "peak_at": "2026-10-03T14:25:00Z",
+              "peak_direction": "in",
+              "step_seconds": 300,
+              "total": 378020678.571
+            },
+            {
+              "average": 25278.753,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 100800,
+              "minutes": 129600,
+              "peak": 54539.429,
+              "peak_at": "2026-10-03T15:00:00Z",
+              "peak_direction": "in",
+              "step_seconds": 3600,
+              "total": 422891228.571
+            }
+          ]
+        },
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "connections",
+          "unit": "count",
+          "windows": [
+            {
+              "average": 17.5,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 420,
+              "minutes": 15,
+              "peak": 18.0,
+              "peak_at": "2026-10-04T11:59:00Z",
+              "step_seconds": 60
+            },
+            {
+              "average": 8.688,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3540,
+              "minutes": 60,
+              "peak": 37.0,
+              "peak_at": "2026-10-04T11:37:00Z",
+              "step_seconds": 60
+            },
+            {
+              "average": 6.135,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86340,
+              "minutes": 1440,
+              "peak": 39.0,
+              "peak_at": "2026-10-03T22:28:00Z",
+              "step_seconds": 60
+            },
+            {
+              "average": 6.383,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 107940,
+              "minutes": 10080,
+              "peak": 39.0,
+              "peak_at": "2026-10-03T22:28:00Z",
+              "step_seconds": 60
+            },
+            {
+              "average": 4.958,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 107400,
+              "minutes": 43200,
+              "peak": 39.0,
+              "peak_at": "2026-10-03T22:30:00Z",
+              "step_seconds": 300
+            },
+            {
+              "average": 2.8,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 104400,
+              "minutes": 129600,
+              "peak": 28.0,
+              "peak_at": "2026-10-03T08:00:00Z",
+              "step_seconds": 3600
+            }
+          ]
+        }
+      ],
+      "target_id": "rds_db_instance/111122223333/us-east-1/app-db"
+    },
+    {
+      "measures": [
+        {
+          "kind": "count",
+          "limit": 1000,
+          "limit_scope": "resource",
+          "limit_source": "account_quota",
+          "measure": "routes_ipv4",
+          "now": {
+            "used": 7
+          },
+          "quota_code": "L-93826ACB",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 1000,
+          "limit_scope": "resource",
+          "limit_source": "account_quota",
+          "measure": "routes_ipv6",
+          "now": {
+            "used": 1
+          },
+          "quota_code": "L-93826ACB",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 100,
+          "limit_scope": "resource",
+          "limit_source": "fixed",
+          "measure": "routes_propagated",
+          "now": {
+            "used": 0
+          },
+          "unit": "count"
+        }
+      ],
+      "target_id": "route_table/111122223333/us-east-1/rtb-0111aaaa2222bbbb"
+    },
+    {
+      "measures": [
+        {
+          "kind": "count",
+          "limit": 1000,
+          "limit_scope": "resource",
+          "limit_source": "account_quota",
+          "measure": "routes_ipv4",
+          "now": {
+            "used": 1
+          },
+          "quota_code": "L-93826ACB",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 1000,
+          "limit_scope": "resource",
+          "limit_source": "account_quota",
+          "measure": "routes_ipv6",
+          "now": {
+            "used": 0
+          },
+          "quota_code": "L-93826ACB",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 100,
+          "limit_scope": "resource",
+          "limit_source": "fixed",
+          "measure": "routes_propagated",
+          "now": {
+            "used": 0
+          },
+          "unit": "count"
+        }
+      ],
+      "target_id": "route_table/111122223333/us-east-1/rtb-0222bbbb3333cccc"
+    },
+    {
+      "measures": [
+        {
+          "kind": "count",
+          "limit": 60,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "security_group_rules",
+          "now": {
+            "used": 2
+          },
+          "part": "ingress_ipv4",
+          "quota_code": "L-0EA8095F",
+          "unit": "count"
+        }
+      ],
+      "target_id": "security_group/111122223333/us-east-1/sg-0aaa1111bbbb2222"
+    },
+    {
+      "measures": [
+        {
+          "kind": "count",
+          "limit": 60,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "security_group_rules",
+          "now": {
+            "used": 2
+          },
+          "part": "ingress_ipv4",
+          "quota_code": "L-0EA8095F",
+          "unit": "count"
+        }
+      ],
+      "target_id": "security_group/111122223333/us-east-1/sg-0bbb2222cccc3333"
+    },
+    {
+      "measures": [
+        {
+          "kind": "count",
+          "limit": 251,
+          "limit_scope": "resource",
+          "limit_source": "arithmetic",
+          "measure": "ip_addresses",
+          "now": {
+            "used": 0
+          },
+          "unit": "count"
+        }
+      ],
+      "target_id": "subnet/111122223333/us-east-1/subnet-0aaa1111bbbb3333"
+    },
+    {
+      "measures": [
+        {
+          "kind": "count",
+          "limit": 251,
+          "limit_scope": "resource",
+          "limit_source": "arithmetic",
+          "measure": "ip_addresses",
+          "now": {
+            "used": 1
+          },
+          "unit": "count"
+        }
+      ],
+      "target_id": "subnet/111122223333/us-east-1/subnet-0bbb2222cccc3333"
+    },
+    {
+      "measures": [
+        {
+          "kind": "count",
+          "limit": 251,
+          "limit_scope": "resource",
+          "limit_source": "arithmetic",
+          "measure": "ip_addresses",
+          "now": {
+            "used": 2
+          },
+          "unit": "count"
+        }
+      ],
+      "target_id": "subnet/111122223333/us-east-1/subnet-0ddd4444eeee5555"
+    },
+    {
+      "measures": [
+        {
+          "kind": "count",
+          "limit": 5000,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "tgw_attachments",
+          "now": {
+            "used": 3
+          },
+          "quota_code": "L-E0233F82",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 50,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "tgw_peering_attachments",
+          "now": {
+            "used": 0
+          },
+          "quota_code": "L-A1B5A36F",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 20,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "tgw_route_tables",
+          "now": {
+            "used": 1
+          },
+          "quota_code": "L-43872EB7",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 10000,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "tgw_routes",
+          "now": {
+            "used": 2
+          },
+          "unit": "count"
+        }
+      ],
+      "target_id": "transit_gateway/111122223333/us-east-1/tgw-0ffff5555eeee6666"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 3868.622,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 6407.6,
+              "peak_at": "2026-10-04T11:59:00Z",
+              "peak_az": "use1-az1",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 1307033.571
+            },
+            {
+              "average": 3168.651,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "peak": 6664.133,
+              "peak_at": "2026-10-04T11:19:00Z",
+              "peak_az": "use1-az1",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 4656545.714
+            },
+            {
+              "average": 3387.084,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86400,
+              "minutes": 1440,
+              "peak": 6666.4,
+              "peak_at": "2026-10-03T20:16:00Z",
+              "peak_az": "use1-az2",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 81204348.857
+            },
+            {
+              "average": 3357.116,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 108000,
+              "minutes": 10080,
+              "peak": 6666.4,
+              "peak_at": "2026-10-03T20:16:00Z",
+              "peak_az": "use1-az2",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 306706692.286
+            },
+            {
+              "average": 666.605,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 777600,
+              "minutes": 43200,
+              "peak": 1331.813,
+              "peak_at": "2026-10-03T12:40:00Z",
+              "peak_az": "use1-az1",
+              "peak_direction": "in",
+              "step_seconds": 300,
+              "total": 75867733.429
+            },
+            {
+              "average": 57.67,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 777600,
+              "minutes": 129600,
+              "peak": 110.907,
+              "peak_at": "2026-10-02T03:00:00Z",
+              "peak_az": "use1-az1",
+              "peak_direction": "in",
+              "step_seconds": 3600,
+              "total": 6515708.857
+            }
+          ]
+        },
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "packet_rate",
+          "total_unit": "packet",
+          "unit": "packet_per_second",
+          "windows": [
+            {
+              "average": 63.097,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 82.3,
+              "peak_at": "2026-10-04T11:45:00Z",
+              "peak_az": "use1-az1",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 64686.0
+            },
+            {
+              "average": 11.956,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3540,
+              "minutes": 60,
+              "peak": 105.479,
+              "peak_at": "2026-10-04T11:27:00Z",
+              "peak_az": "use1-az1",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 214205.214
+            },
+            {
+              "average": 15.269,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 85920,
+              "minutes": 1440,
+              "peak": 119.002,
+              "peak_at": "2026-10-03T21:29:00Z",
+              "peak_az": "use1-az1",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 5152979.643
+            },
+            {
+              "average": 14.485,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 107880,
+              "minutes": 10080,
+              "peak": 119.002,
+              "peak_at": "2026-10-03T21:29:00Z",
+              "peak_az": "use1-az1",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 6291947.5
+            },
+            {
+              "average": 2.933,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 107700,
+              "minutes": 43200,
+              "peak": 23.642,
+              "peak_at": "2026-10-03T17:50:00Z",
+              "peak_az": "use1-az1",
+              "peak_direction": "out",
+              "step_seconds": 300,
+              "total": 1272139.929
+            },
+            {
+              "average": 0.697,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 108000,
+              "minutes": 129600,
+              "peak": 1.372,
+              "peak_at": "2026-10-03T08:00:00Z",
+              "peak_az": "use1-az1",
+              "peak_direction": "in",
+              "step_seconds": 3600,
+              "total": 98106.786
+            }
+          ]
+        }
+      ],
+      "target_id": "transit_gateway_attachment/111122223333/us-east-1/tgw-attach-0aaa1111bbbb8888"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 176.137,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 828.0,
+              "peak_at": "2026-10-04T11:50:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 19815.429
+            },
+            {
+              "average": 118.042,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3240,
+              "minutes": 60,
+              "peak": 943.429,
+              "peak_at": "2026-10-04T11:37:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 47806.857
+            },
+            {
+              "average": 95.329,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 6840,
+              "minutes": 1440,
+              "peak": 943.771,
+              "peak_at": "2026-10-04T10:38:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 81506.714
+            },
+            {
+              "average": 95.329,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 6840,
+              "minutes": 10080,
+              "peak": 943.771,
+              "peak_at": "2026-10-04T10:38:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 81577.714
+            },
+            {
+              "average": 16.914,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 5400,
+              "minutes": 43200,
+              "peak": 165.6,
+              "peak_at": "2026-10-04T11:50:00Z",
+              "peak_direction": "out",
+              "step_seconds": 300,
+              "total": 11630.286
+            },
+            {
+              "average": 0.0,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7538400,
+              "minutes": 129600,
+              "peak": 0.078,
+              "peak_at": "2026-08-18T15:00:00Z",
+              "peak_direction": "in",
+              "step_seconds": 3600,
+              "total": 67.0
+            }
+          ]
+        }
+      ],
+      "target_id": "transit_gateway_attachment/111122223333/us-east-1/tgw-attach-0bbb2222cccc9999"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 296.28,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 658.4,
+              "peak_at": "2026-10-04T11:49:00Z",
+              "peak_direction": "in",
+              "step_seconds": 60,
+              "total": 38837.786
+            },
+            {
+              "average": 119.168,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3420,
+              "minutes": 60,
+              "peak": 883.733,
+              "peak_at": "2026-10-04T11:24:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 189208.143
+            },
+            {
+              "average": 127.322,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 85800,
+              "minutes": 1440,
+              "peak": 948.381,
+              "peak_at": "2026-10-04T02:42:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 4929532.5
+            },
+            {
+              "average": 119.343,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 345600,
+              "minutes": 10080,
+              "peak": 952.133,
+              "peak_at": "2026-10-02T01:07:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 9631929.429
+            },
+            {
+              "average": 23.692,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 345600,
+              "minutes": 43200,
+              "peak": 188.735,
+              "peak_at": "2026-10-01T00:45:00Z",
+              "peak_direction": "out",
+              "step_seconds": 300,
+              "total": 1914820.571
+            },
+            {
+              "average": 1.987,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 345600,
+              "minutes": 129600,
+              "peak": 15.233,
+              "peak_at": "2026-09-30T14:00:00Z",
+              "peak_direction": "out",
+              "step_seconds": 3600,
+              "total": 163615.071
+            }
+          ]
+        }
+      ],
+      "target_id": "transit_gateway_attachment/111122223333/us-east-1/tgw-attach-0ddd4444eeee1111"
+    },
+    {
+      "measures": [
+        {
+          "kind": "count",
+          "limit": 50,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "vpc_active_peerings",
+          "now": {
+            "used": 2
+          },
+          "quota_code": "L-7E9ECCDB",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 50,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "vpc_interface_endpoints",
+          "now": {
+            "used": 1
+          },
+          "quota_code": "L-29B6F2EB",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 5,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "vpc_ipv4_cidrs",
+          "now": {
+            "used": 1
+          },
+          "quota_code": "L-83CA0A9D",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 200,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "vpc_network_acls",
+          "now": {
+            "used": 1
+          },
+          "quota_code": "L-B4A6D682",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 200,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "vpc_route_tables",
+          "now": {
+            "used": 1
+          },
+          "quota_code": "L-589F43AA",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 200,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "vpc_subnets",
+          "now": {
+            "used": 2
+          },
+          "quota_code": "L-407747CB",
+          "unit": "count"
+        }
+      ],
+      "target_id": "vpc/111122223333/us-east-1/vpc-0aaa1111bbbb2222"
+    },
+    {
+      "measures": [
+        {
+          "kind": "count",
+          "limit": 50,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "vpc_active_peerings",
+          "now": {
+            "used": 1
+          },
+          "quota_code": "L-7E9ECCDB",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 50,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "vpc_interface_endpoints",
+          "now": {
+            "used": 0
+          },
+          "quota_code": "L-29B6F2EB",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 5,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "vpc_ipv4_cidrs",
+          "now": {
+            "used": 2
+          },
+          "quota_code": "L-83CA0A9D",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 200,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "vpc_network_acls",
+          "now": {
+            "used": 1
+          },
+          "quota_code": "L-B4A6D682",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 200,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "vpc_route_tables",
+          "now": {
+            "used": 1
+          },
+          "quota_code": "L-589F43AA",
+          "unit": "count"
+        },
+        {
+          "kind": "count",
+          "limit": 200,
+          "limit_scope": "resource",
+          "limit_source": "default_quota",
+          "measure": "vpc_subnets",
+          "now": {
+            "used": 1
+          },
+          "quota_code": "L-407747CB",
+          "unit": "count"
+        }
+      ],
+      "target_id": "vpc/111122223333/us-east-1/vpc-0ccc3333dddd4444"
+    },
+    {
+      "measures": [
+        {
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 10.973,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "peak": 164.6,
+              "peak_at": "2026-10-04T11:59:00Z",
+              "step_seconds": 60,
+              "total": 1234.5
+            },
+            {
+              "average": 79.557,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "peak": 658.4,
+              "peak_at": "2026-10-04T11:16:00Z",
+              "step_seconds": 60,
+              "total": 35800.5
+            },
+            {
+              "average": 80.471,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86400,
+              "minutes": 1440,
+              "peak": 658.4,
+              "peak_at": "2026-10-03T12:10:00Z",
+              "step_seconds": 60,
+              "total": 869088.0
+            },
+            {
+              "average": 83.133,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 604800,
+              "minutes": 10080,
+              "peak": 658.4,
+              "peak_at": "2026-09-27T12:10:00Z",
+              "step_seconds": 60,
+              "total": 6284839.5
+            },
+            {
+              "average": 16.353,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 2592000,
+              "minutes": 43200,
+              "peak": 131.68,
+              "peak_at": "2026-09-04T13:10:00Z",
+              "step_seconds": 300,
+              "total": 5298474.0
+            },
+            {
+              "average": 0.579,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7776000,
+              "minutes": 129600,
+              "peak": 10.973,
+              "peak_at": "2026-09-01T08:00:00Z",
+              "step_seconds": 3600,
+              "total": 562932.0
+            }
+          ]
+        },
+        {
+          "kind": "events",
+          "limit": null,
+          "limit_source": null,
+          "measure": "packets_dropped",
+          "unit": "count",
+          "windows": [
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 900,
+              "minutes": 15,
+              "step_seconds": 60,
+              "sum": 11443
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 3600,
+              "minutes": 60,
+              "step_seconds": 60,
+              "sum": 11443
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 86400,
+              "minutes": 1440,
+              "step_seconds": 60,
+              "sum": 192828
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 604800,
+              "minutes": 10080,
+              "step_seconds": 60,
+              "sum": 1367034
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 2592000,
+              "minutes": 43200,
+              "step_seconds": 300,
+              "sum": 1137914
+            },
+            {
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 7776000,
+              "minutes": 129600,
+              "step_seconds": 3600,
+              "sum": 91736
+            }
+          ]
+        }
+      ],
+      "target_id": "vpc_endpoint/111122223333/us-east-1/vpce-0bbb2222cccc8888"
+    },
+    {
+      "measures": [
+        {
+          "includes": "tunnel_health_checks",
+          "kind": "rate",
+          "limit": null,
+          "limit_source": null,
+          "measure": "bandwidth",
+          "total_unit": "byte",
+          "unit": "bit_per_second",
+          "windows": [
+            {
+              "average": 523.022,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 720,
+              "minutes": 15,
+              "peak": 5508.667,
+              "peak_at": "2026-10-04T11:48:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 47144.0
+            },
+            {
+              "average": 523.022,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 720,
+              "minutes": 60,
+              "peak": 5508.667,
+              "peak_at": "2026-10-04T11:48:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 47366.0
+            },
+            {
+              "average": 94.986,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 6780,
+              "minutes": 1440,
+              "peak": 5508.667,
+              "peak_at": "2026-10-04T11:48:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 88004.0
+            },
+            {
+              "average": 94.986,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 6780,
+              "minutes": 10080,
+              "peak": 5508.667,
+              "peak_at": "2026-10-04T11:48:00Z",
+              "peak_direction": "out",
+              "step_seconds": 60,
+              "total": 109466.0
+            },
+            {
+              "average": 0.128,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 345600,
+              "minutes": 43200,
+              "peak": 1.04,
+              "peak_at": "2026-10-01T03:50:00Z",
+              "peak_direction": "in",
+              "step_seconds": 300,
+              "total": 5522.0
+            },
+            {
+              "average": 0.015,
+              "computed_at": "2026-10-04T12:00:30Z",
+              "covered_seconds": 345600,
+              "minutes": 129600,
+              "peak": 0.087,
+              "peak_at": "2026-10-03T03:00:00Z",
+              "peak_direction": "in",
+              "step_seconds": 3600,
+              "total": 645.0
+            }
+          ]
+        }
+      ],
+      "target_id": "vpn_connection/111122223333/us-east-1/vpn-0bbb2222cccc4444"
+    }
+  ],
+  "queries": [
+    "111122223333|us-east-1|AWS/ApplicationELB|ProcessedBytes|Sum|LoadBalancer=app/app-alb/50dc6c495c0c9188|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ApplicationELB|ProcessedBytes|Sum|LoadBalancer=app/app-alb/50dc6c495c0c9188|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ApplicationELB|ProcessedBytes|Sum|LoadBalancer=app/app-alb/50dc6c495c0c9188|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ApplicationELB|ProcessedBytes|Sum|LoadBalancer=app/app-alb/50dc6c495c0c9188|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ApplicationELB|RejectedConnectionCount|Sum|LoadBalancer=app/app-alb/50dc6c495c0c9188|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ApplicationELB|RejectedConnectionCount|Sum|LoadBalancer=app/app-alb/50dc6c495c0c9188|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ApplicationELB|RejectedConnectionCount|Sum|LoadBalancer=app/app-alb/50dc6c495c0c9188|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ApplicationELB|RejectedConnectionCount|Sum|LoadBalancer=app/app-alb/50dc6c495c0c9188|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesDownloaded|Sum|DistributionId=E1AAAAAAAAAAAA,Region=Global|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesDownloaded|Sum|DistributionId=E1AAAAAAAAAAAA,Region=Global|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesDownloaded|Sum|DistributionId=E1AAAAAAAAAAAA,Region=Global|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesDownloaded|Sum|DistributionId=E1AAAAAAAAAAAA,Region=Global|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesDownloaded|Sum|DistributionId=E2BBBBBBBBBBBB,Region=Global|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesDownloaded|Sum|DistributionId=E2BBBBBBBBBBBB,Region=Global|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesDownloaded|Sum|DistributionId=E2BBBBBBBBBBBB,Region=Global|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesDownloaded|Sum|DistributionId=E2BBBBBBBBBBBB,Region=Global|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesUploaded|Sum|DistributionId=E1AAAAAAAAAAAA,Region=Global|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesUploaded|Sum|DistributionId=E1AAAAAAAAAAAA,Region=Global|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesUploaded|Sum|DistributionId=E1AAAAAAAAAAAA,Region=Global|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesUploaded|Sum|DistributionId=E1AAAAAAAAAAAA,Region=Global|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesUploaded|Sum|DistributionId=E2BBBBBBBBBBBB,Region=Global|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesUploaded|Sum|DistributionId=E2BBBBBBBBBBBB,Region=Global|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesUploaded|Sum|DistributionId=E2BBBBBBBBBBBB,Region=Global|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/CloudFront|BytesUploaded|Sum|DistributionId=E2BBBBBBBBBBBB,Region=Global|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsEgress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0aaa1111|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsEgress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0aaa1111|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsEgress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0aaa1111|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsEgress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0aaa1111|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsEgress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0ccc3333|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsEgress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0ccc3333|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsEgress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0ccc3333|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsEgress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0ccc3333|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsEgress|Average|ConnectionId=dxcon-fg0ccc3333,VirtualInterfaceId=dxvif-fg0bbb2222|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsEgress|Average|ConnectionId=dxcon-fg0ccc3333,VirtualInterfaceId=dxvif-fg0bbb2222|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsEgress|Average|ConnectionId=dxcon-fg0ccc3333,VirtualInterfaceId=dxvif-fg0bbb2222|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsEgress|Average|ConnectionId=dxcon-fg0ccc3333,VirtualInterfaceId=dxvif-fg0bbb2222|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsIngress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0aaa1111|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsIngress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0aaa1111|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsIngress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0aaa1111|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsIngress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0aaa1111|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsIngress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0ccc3333|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsIngress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0ccc3333|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsIngress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0ccc3333|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsIngress|Average|ConnectionId=dxcon-fg0aaa1111,VirtualInterfaceId=dxvif-fg0ccc3333|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsIngress|Average|ConnectionId=dxcon-fg0ccc3333,VirtualInterfaceId=dxvif-fg0bbb2222|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsIngress|Average|ConnectionId=dxcon-fg0ccc3333,VirtualInterfaceId=dxvif-fg0bbb2222|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsIngress|Average|ConnectionId=dxcon-fg0ccc3333,VirtualInterfaceId=dxvif-fg0bbb2222|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/DX|VirtualInterfaceBpsIngress|Average|ConnectionId=dxcon-fg0ccc3333,VirtualInterfaceId=dxvif-fg0bbb2222|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkIn|Sum|InstanceId=i-0aaa1111bbbb2222|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkIn|Sum|InstanceId=i-0aaa1111bbbb2222|300|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkIn|Sum|InstanceId=i-0aaa1111bbbb2222|300|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkIn|Sum|InstanceId=i-0aaa1111bbbb2222|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkIn|Sum|InstanceId=i-0bbb2222cccc3333|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkIn|Sum|InstanceId=i-0bbb2222cccc3333|300|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkIn|Sum|InstanceId=i-0bbb2222cccc3333|300|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkIn|Sum|InstanceId=i-0bbb2222cccc3333|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkOut|Sum|InstanceId=i-0aaa1111bbbb2222|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkOut|Sum|InstanceId=i-0aaa1111bbbb2222|300|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkOut|Sum|InstanceId=i-0aaa1111bbbb2222|300|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkOut|Sum|InstanceId=i-0aaa1111bbbb2222|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkOut|Sum|InstanceId=i-0bbb2222cccc3333|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkOut|Sum|InstanceId=i-0bbb2222cccc3333|300|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkOut|Sum|InstanceId=i-0bbb2222cccc3333|300|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/EC2|NetworkOut|Sum|InstanceId=i-0bbb2222cccc3333|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-memcached,CacheNodeId=0001|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-memcached,CacheNodeId=0001|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-memcached,CacheNodeId=0001|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-memcached,CacheNodeId=0001|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-memcached,CacheNodeId=0002|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-memcached,CacheNodeId=0002|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-memcached,CacheNodeId=0002|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-memcached,CacheNodeId=0002|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-redis-001,CacheNodeId=0001|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-redis-001,CacheNodeId=0001|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-redis-001,CacheNodeId=0001|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-redis-001,CacheNodeId=0001|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-redis-002,CacheNodeId=0001|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-redis-002,CacheNodeId=0001|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-redis-002,CacheNodeId=0001|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesIn|Sum|CacheClusterId=app-redis-002,CacheNodeId=0001|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-memcached,CacheNodeId=0001|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-memcached,CacheNodeId=0001|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-memcached,CacheNodeId=0001|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-memcached,CacheNodeId=0001|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-memcached,CacheNodeId=0002|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-memcached,CacheNodeId=0002|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-memcached,CacheNodeId=0002|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-memcached,CacheNodeId=0002|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-redis-001,CacheNodeId=0001|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-redis-001,CacheNodeId=0001|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-redis-001,CacheNodeId=0001|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-redis-001,CacheNodeId=0001|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-redis-002,CacheNodeId=0001|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-redis-002,CacheNodeId=0001|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-redis-002,CacheNodeId=0001|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/ElastiCache|NetworkBytesOut|Sum|CacheClusterId=app-redis-002,CacheNodeId=0001|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/Lambda|Invocations|Sum|FunctionName=nightly-report|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/Lambda|Invocations|Sum|FunctionName=nightly-report|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/Lambda|Invocations|Sum|FunctionName=nightly-report|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/Lambda|Invocations|Sum|FunctionName=nightly-report|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/Lambda|Invocations|Sum|FunctionName=orders-worker|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/Lambda|Invocations|Sum|FunctionName=orders-worker|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/Lambda|Invocations|Sum|FunctionName=orders-worker|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/Lambda|Invocations|Sum|FunctionName=orders-worker|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NATGateway|BytesInFromDestination|Sum|NatGatewayId=nat-0eee5555ffff6666|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NATGateway|BytesInFromDestination|Sum|NatGatewayId=nat-0eee5555ffff6666|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NATGateway|BytesInFromDestination|Sum|NatGatewayId=nat-0eee5555ffff6666|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NATGateway|BytesInFromDestination|Sum|NatGatewayId=nat-0eee5555ffff6666|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NATGateway|BytesOutToDestination|Sum|NatGatewayId=nat-0eee5555ffff6666|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NATGateway|BytesOutToDestination|Sum|NatGatewayId=nat-0eee5555ffff6666|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NATGateway|BytesOutToDestination|Sum|NatGatewayId=nat-0eee5555ffff6666|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NATGateway|BytesOutToDestination|Sum|NatGatewayId=nat-0eee5555ffff6666|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NATGateway|ErrorPortAllocation|Sum|NatGatewayId=nat-0eee5555ffff6666|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NATGateway|ErrorPortAllocation|Sum|NatGatewayId=nat-0eee5555ffff6666|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NATGateway|ErrorPortAllocation|Sum|NatGatewayId=nat-0eee5555ffff6666|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NATGateway|ErrorPortAllocation|Sum|NatGatewayId=nat-0eee5555ffff6666|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkELB|PortAllocationErrorCount|Sum|LoadBalancer=net/old-nlb/60dc6c495c0c9199|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkELB|PortAllocationErrorCount|Sum|LoadBalancer=net/old-nlb/60dc6c495c0c9199|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkELB|PortAllocationErrorCount|Sum|LoadBalancer=net/old-nlb/60dc6c495c0c9199|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkELB|PortAllocationErrorCount|Sum|LoadBalancer=net/old-nlb/60dc6c495c0c9199|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkELB|ProcessedBytes|Sum|LoadBalancer=net/old-nlb/60dc6c495c0c9199|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkELB|ProcessedBytes|Sum|LoadBalancer=net/old-nlb/60dc6c495c0c9199|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkELB|ProcessedBytes|Sum|LoadBalancer=net/old-nlb/60dc6c495c0c9199|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkELB|ProcessedBytes|Sum|LoadBalancer=net/old-nlb/60dc6c495c0c9199|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1a,Engine=Stateful,FirewallName=app-fw|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1a,Engine=Stateful,FirewallName=app-fw|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1a,Engine=Stateful,FirewallName=app-fw|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1a,Engine=Stateful,FirewallName=app-fw|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1a,Engine=Stateless,FirewallName=app-fw|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1a,Engine=Stateless,FirewallName=app-fw|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1a,Engine=Stateless,FirewallName=app-fw|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1a,Engine=Stateless,FirewallName=app-fw|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1b,Engine=Stateful,FirewallName=app-fw|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1b,Engine=Stateful,FirewallName=app-fw|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1b,Engine=Stateful,FirewallName=app-fw|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1b,Engine=Stateful,FirewallName=app-fw|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1b,Engine=Stateless,FirewallName=app-fw|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1b,Engine=Stateless,FirewallName=app-fw|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1b,Engine=Stateless,FirewallName=app-fw|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/NetworkFirewall|ReceivedBytes|Sum|AvailabilityZone=us-east-1b,Engine=Stateless,FirewallName=app-fw|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/PrivateLinkEndpoints|BytesProcessed|Sum|Endpoint Type=Interface,Service Name=com.amazonaws.us-east-1.ssm,VPC Endpoint Id=vpce-0bbb2222cccc8888,VPC Id=vpc-0aaa1111bbbb2222|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/PrivateLinkEndpoints|BytesProcessed|Sum|Endpoint Type=Interface,Service Name=com.amazonaws.us-east-1.ssm,VPC Endpoint Id=vpce-0bbb2222cccc8888,VPC Id=vpc-0aaa1111bbbb2222|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/PrivateLinkEndpoints|BytesProcessed|Sum|Endpoint Type=Interface,Service Name=com.amazonaws.us-east-1.ssm,VPC Endpoint Id=vpce-0bbb2222cccc8888,VPC Id=vpc-0aaa1111bbbb2222|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/PrivateLinkEndpoints|BytesProcessed|Sum|Endpoint Type=Interface,Service Name=com.amazonaws.us-east-1.ssm,VPC Endpoint Id=vpce-0bbb2222cccc8888,VPC Id=vpc-0aaa1111bbbb2222|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/PrivateLinkEndpoints|PacketsDropped|Sum|Endpoint Type=Interface,Service Name=com.amazonaws.us-east-1.ssm,VPC Endpoint Id=vpce-0bbb2222cccc8888,VPC Id=vpc-0aaa1111bbbb2222|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/PrivateLinkEndpoints|PacketsDropped|Sum|Endpoint Type=Interface,Service Name=com.amazonaws.us-east-1.ssm,VPC Endpoint Id=vpce-0bbb2222cccc8888,VPC Id=vpc-0aaa1111bbbb2222|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/PrivateLinkEndpoints|PacketsDropped|Sum|Endpoint Type=Interface,Service Name=com.amazonaws.us-east-1.ssm,VPC Endpoint Id=vpce-0bbb2222cccc8888,VPC Id=vpc-0aaa1111bbbb2222|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/PrivateLinkEndpoints|PacketsDropped|Sum|Endpoint Type=Interface,Service Name=com.amazonaws.us-east-1.ssm,VPC Endpoint Id=vpce-0bbb2222cccc8888,VPC Id=vpc-0aaa1111bbbb2222|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/RDS|DatabaseConnections|Maximum|DBInstanceIdentifier=app-db|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/RDS|DatabaseConnections|Maximum|DBInstanceIdentifier=app-db|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/RDS|DatabaseConnections|Maximum|DBInstanceIdentifier=app-db|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/RDS|DatabaseConnections|Maximum|DBInstanceIdentifier=app-db|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/RDS|NetworkReceiveThroughput|Average|DBInstanceIdentifier=app-db|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/RDS|NetworkReceiveThroughput|Average|DBInstanceIdentifier=app-db|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/RDS|NetworkReceiveThroughput|Average|DBInstanceIdentifier=app-db|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/RDS|NetworkReceiveThroughput|Average|DBInstanceIdentifier=app-db|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/RDS|NetworkTransmitThroughput|Average|DBInstanceIdentifier=app-db|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/RDS|NetworkTransmitThroughput|Average|DBInstanceIdentifier=app-db|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/RDS|NetworkTransmitThroughput|Average|DBInstanceIdentifier=app-db|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/RDS|NetworkTransmitThroughput|Average|DBInstanceIdentifier=app-db|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0bbb2222cccc9999|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0bbb2222cccc9999|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0bbb2222cccc9999|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0bbb2222cccc9999|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0ddd4444eeee1111|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0ddd4444eeee1111|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0ddd4444eeee1111|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesIn|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0ddd4444eeee1111|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0bbb2222cccc9999|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0bbb2222cccc9999|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0bbb2222cccc9999|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0bbb2222cccc9999|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0ddd4444eeee1111|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0ddd4444eeee1111|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0ddd4444eeee1111|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|BytesOut|Sum|TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0ddd4444eeee1111|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsIn|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsIn|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsIn|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsIn|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsIn|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsIn|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsIn|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsIn|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsOut|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsOut|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsOut|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsOut|Sum|AvailabilityZone=use1-az1,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsOut|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsOut|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsOut|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/TransitGateway|PacketsOut|Sum|AvailabilityZone=use1-az2,TransitGateway=tgw-0ffff5555eeee6666,TransitGatewayAttachment=tgw-attach-0aaa1111bbbb8888|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/VPN|TunnelDataIn|Sum|VpnId=vpn-0bbb2222cccc4444|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/VPN|TunnelDataIn|Sum|VpnId=vpn-0bbb2222cccc4444|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/VPN|TunnelDataIn|Sum|VpnId=vpn-0bbb2222cccc4444|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/VPN|TunnelDataIn|Sum|VpnId=vpn-0bbb2222cccc4444|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/VPN|TunnelDataOut|Sum|VpnId=vpn-0bbb2222cccc4444|300|2026-09-04T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/VPN|TunnelDataOut|Sum|VpnId=vpn-0bbb2222cccc4444|3600|2026-07-06T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/VPN|TunnelDataOut|Sum|VpnId=vpn-0bbb2222cccc4444|60|2026-09-27T12:00:00Z|2026-10-04T12:00:00Z",
+    "111122223333|us-east-1|AWS/VPN|TunnelDataOut|Sum|VpnId=vpn-0bbb2222cccc4444|60|2026-10-03T12:00:00Z|2026-10-04T12:00:00Z"
+  ]
+}

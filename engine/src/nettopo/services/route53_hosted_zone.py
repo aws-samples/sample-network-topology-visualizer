@@ -2,6 +2,33 @@
 
 Link aliases to collected load balancers and CloudFront distributions.
 Exclude non-alias record values from topology.
+
+Draws the entry points "domain name -> which LB, which CloudFront" and "the
+VPCs attached to a private zone" (schema 2.8.0, user decision 2026-10-20).
+It follows the global conventions set by CloudFront (`cloudfront.py` module
+docstring): the region slot of the id is `GLOBAL`, `region` is null, the
+parent is the account node. There is a single endpoint
+(`route53.amazonaws.com`, signing region us-east-1), so the stack reads it
+through the statement outside the `aws:RequestedRegion` condition
+(`ReadGlobalServices`).
+
+Two edges, linked by the third pass:
+- `dns_alias`: zone -> the collected LB or CloudFront distribution that an
+  alias (`AliasTarget`) record points to (DNS name index, `EdgeDraft.by_dns`,
+  one per target; attribute `record_names` = the record names pointing at that
+  target). Only LB and CloudFront shapes (`...elb.amazonaws.com`,
+  `....cloudfront.net`). S3 websites, API Gateway, and aliases to other records
+  are not kinds we draw (same rule as CloudFront origins); piling them up as
+  unresolved would make that field say nothing.
+- `zone_association`: private zone -> associated VPC (`VPCs` of
+  `GetHostedZone`; VPCs of other accounts are found by native id, otherwise
+  `unresolved_refs`).
+
+Configuration only. Record values (IPs, CNAMEs) are not stored, so the full
+list of customer domains is not baked into the output (sensitive; only alias
+names are kept). `ChangeInfo` and `CallerReference` are dropped. Record
+pagination is fully walked by `pages()` (large zones to the end; a partial
+result is never reported as success).
 """
 
 from __future__ import annotations
@@ -31,17 +58,24 @@ RECORDS_API = "route53:ListResourceRecordSets"
 ZONE_API = "route53:GetHostedZone"
 _ALIASES = "_Aliases"
 _VPCS = "_Vpcs"
+# Alias target shapes we draw: ELBv2 (ALB, NLB) DNS names and CloudFront
+# distribution domains (matched after folding with `dns_key()`).
 _TARGET_DNS = re.compile(
     r"(\.elb\.(?:[a-z0-9-]+\.)?amazonaws\.com(?:\.cn)?|\.cloudfront\.net)$"
 )
 
 
 def _zone_id(raw: str) -> str:
+    """`/hostedzone/Z123` -> `Z123` (no `/` inside a node id segment)."""
     return str(raw).rsplit("/", 1)[-1]
 
 
 def enrich(client: Any, items: list[Fetched]) -> list[Fetched]:
     """Query zone VPC associations and records to enrich alias details.
+
+    Per zone, read alias records (LB and CloudFront shapes only) and, for a
+    private zone, its VPCs. A failure becomes a reason on that zone
+    (invariant 4) and the key is not created.
 
     client: boto3 client for this service
     items: Fetched items from the listing API
@@ -100,6 +134,8 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
     edges: list[EdgeDraft] = []
     aliases = item.get(_ALIASES)
     if aliases is not None:
+        # Alias record names (only those pointing at an LB or CloudFront,
+        # sorted). A missing key means the records could not be read.
         attributes["alias_record_names"] = _sorted(
             n for names in aliases.values() for n in names
         )
@@ -110,7 +146,7 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
                     nid,
                     key,
                     None,
-                    True,
+                    True,  # the name leads to that resource
                     {"record_names": list(names)},
                     by_dns=True,
                 )

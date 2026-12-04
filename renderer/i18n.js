@@ -139,3 +139,103 @@
   NT_T.add = (code, table) => { add0(code, table); boot() }
   boot()
 })()
+
+// Screen times (`NT_TIME`) — every time a person reads is the VIEWER's wall clock plus a zone label, e.g. Seoul
+// `11/30 09:21 KST`, Seattle `11/29 16:21 PST`, Kolkata `11/30 05:51 UTC+5:30` (canvas-principles §17.43 ·
+// user decision 2026-11-30, reversing 2026-09-27 "all screen times are KST"). Contract values, keys, sorting,
+// replays and control documents stay UTC ISO — only the text changes. flow.js and aws-canvas.js both call this one
+// implementation (two copies drift apart). It is here because this file runs first.
+// - Wall clock = the instant shifted by the browser's own offset at that instant (`getTimezoneOffset`) — the same
+//   zone `Date` uses, including daylight saving.
+// - Label, first match wins — every candidate is checked against that same offset, so label and clock always agree:
+//   1. the browser's **English** short name (`Intl.DateTimeFormat('en-US', { timeZoneName: 'short' })`) when it is
+//      in ABBR with that offset. Fixed 'en-US', not the page language: KO and EN show the same label (ko-KR names
+//      Los Angeles `GMT-8`). ABBR = the letter names Chromium's en-US data gives (North America) + UTC; one offset
+//      per name, so a browser that spells another zone the same way (China `CST`) falls through.
+//   2. HOME — the product's home zone keeps its old label (`Asia/Seoul` → KST). Nothing else is added: other
+//      abbreviations are ambiguous (IST = India · Ireland · Israel) or unknown to the browser, and a number is clear.
+//   3. `UTC±H[:MM]` from the offset (`UTC+9`, `UTC+5:30`, `UTC-3:30`; offset 0 = `UTC`). The browser's own
+//      `GMT+9`-style names always end here.
+// - Deterministic: the text depends only on the instant and the browser's zone (no wall clock, no page language).
+//   The zone is read once when the page opens; if the machine's zone changes later, the label falls to step 3
+//   rather than disagree with the clock.
+;(() => {
+  const ABBR = Object.freeze({ UTC: 0, PST: -480, PDT: -420, MST: -420, MDT: -360, CST: -360, CDT: -300, EST: -300,
+    EDT: -240, AST: -240, ADT: -180, AKST: -540, AKDT: -480, HST: -600, HAST: -600, HADT: -540 })
+  const HOME = Object.freeze({ 'Asia/Seoul': ['KST', 540] })
+  let fmt = null; let zone = ''
+  try { fmt = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }); zone = fmt.resolvedOptions().timeZone || '' } catch { fmt = null }
+  const offOf = (ms) => -new Date(ms).getTimezoneOffset()   // minutes east of UTC at that instant
+  const utcName = (m) => {
+    if (m === 0) return 'UTC'
+    const a = Math.abs(m)
+    return `UTC${m < 0 ? '-' : '+'}${Math.floor(a / 60)}${a % 60 ? ':' + String(a % 60).padStart(2, '0') : ''}`
+  }
+  const label = (ms) => {
+    const m = offOf(ms)
+    let n = ''
+    if (fmt) { try { n = (fmt.formatToParts(ms).find((p) => p.type === 'timeZoneName') || {}).value || '' } catch { n = '' } }
+    if (Object.prototype.hasOwnProperty.call(ABBR, n) && ABBR[n] === m) return n
+    const h = Object.prototype.hasOwnProperty.call(HOME, zone) ? HOME[zone] : null
+    if (h && h[1] === m) return h[0]
+    return utcName(m)
+  }
+  // the viewer's wall clock in the `…Z` shape of toISOString — only ever sliced into text
+  const wall = (ms) => new Date(ms + offOf(ms) * 60000).toISOString()
+  globalThis.NT_TIME = Object.freeze({
+    zone: () => zone,
+    label,
+    clock: (ms) => wall(ms).slice(11, 16),                                        // HH:MM — only where the label is set beside it
+    hm: (ms) => `${wall(ms).slice(11, 16)} ${label(ms)}`,                         // HH:MM <label>
+    hms: (ms) => `${wall(ms).slice(11, 19)} ${label(ms)}`,                        // HH:MM:SS <label>
+    full: (ms) => `${wall(ms).slice(0, 19).replace('T', ' ')} ${label(ms)}`,      // YYYY-MM-DD HH:MM:SS <label>
+    fullMin: (ms) => `${wall(ms).slice(0, 16).replace('T', ' ')} ${label(ms)}`,   // YYYY-MM-DD HH:MM <label>
+    day: (ms) => wall(ms).slice(5, 10).replace('-', '/'),                         // MM/DD
+    date: (ms) => wall(ms).slice(0, 10)                                           // YYYY-MM-DD — same-day comparisons
+  })
+})()
+
+// Screen colour (`NT_THEME`) — `dark` (default) or `light` (white background) · canvas-principles §17.44 · user request
+// 2026-12-02. It is here because this file runs first: the stylesheet switches on `<html data-theme="light">`, and the
+// drawing (aws-canvas.js · flow.js) asks for the theme when it puts colours into the page.
+// - Choice order: the saved choice (localStorage `nettopo.theme`) > `<html data-theme>` (only on the history comparison
+//   frame — the parent writes it there, a sandboxed frame has no storage) > dark. Anything else = dark.
+// - The OS setting (`prefers-color-scheme`) is NOT followed (§17.44 「OS 설정」): most machines default to light, so the
+//   approved dark picture would silently stop being the default, and one invisible setting would change exported files.
+// - Dark sets no attribute — the document stays as it was before themes existed.
+// - Switching does not reload (unlike the language — colours are chosen when drawing, not frozen in module constants):
+//   `set(t)` saves, sets the attribute and calls the listeners (flow.js redraws the same layout in the other colours).
+//   localStorage is browser storage — reading and writing it makes no request (file:// and signed links alike).
+;(() => {
+  const KEY = 'nettopo.theme'
+  const NAMES = ['dark', 'light']
+  const root = document.documentElement
+  const norm = (v) => (NAMES.includes(v) ? v : null)
+  let saved = null
+  try { saved = norm(localStorage.getItem(KEY)) } catch { /* storage blocked (sandboxed comparison frame · policy) */ }
+  let theme = saved || norm(root.getAttribute('data-theme')) || 'dark'
+  const apply = () => { if (theme === 'light') root.setAttribute('data-theme', 'light'); else root.removeAttribute('data-theme') }
+  apply()
+  const subs = []
+  const to = (t) => {
+    if (t === theme) return
+    theme = t; apply()
+    for (const f of subs) { try { f(t) } catch (e) { console.error(e) } }
+  }
+  globalThis.NT_THEME = Object.freeze({
+    KEY,
+    get: () => theme,
+    // Switch + save. Returns true when the choice was stored; the switch happens either way (no reload — the caller
+    // tells the person when it was not stored, so the choice is not forgotten silently).
+    set (t) {
+      t = norm(t) || 'dark'
+      let stored = false
+      try { localStorage.setItem(KEY, t); stored = localStorage.getItem(KEY) === t } catch { stored = false }
+      to(t)
+      return stored
+    },
+    // Switch without saving — the comparison frame follows its parent (`cmp-theme`).
+    follow (t) { to(norm(t) || 'dark') },
+    on (f) { if (typeof f === 'function') subs.push(f) }
+  })
+})()

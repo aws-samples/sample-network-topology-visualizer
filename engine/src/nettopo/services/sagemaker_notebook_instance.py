@@ -2,8 +2,21 @@
 settings.
 
 Use a configured subnet as parent, or the region otherwise. If
-description
-fails, keep a partial node without treating the VPC as absent.
+description fails, keep a partial node without treating the VPC as absent.
+
+The listing (`list_notebook_instances`) carries no network configuration, so
+`describe_notebook_instance` fills in subnet, SGs, and direct internet access
+per notebook. When denied, the node keeps only its name plus a reason (same
+rule as EKS).
+
+The response has no VpcId. With a subnet, the subnet is the parent (the subnet
+node knows its VPC); without one (a notebook outside any VPC) the region is.
+`direct_internet_access` = `Enabled` means the notebook reaches the internet
+directly through a network managed by SageMaker, bypassing the IGW and NAT of
+the VPC, which makes it a key part of the access path.
+
+Status is not stored in the structure: `NotebookInstanceStatus` (InService,
+Stopped, ...) changes all the time (invariant 2).
 """
 
 from __future__ import annotations
@@ -61,6 +74,8 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
     attributes: dict[str, Any] = {"instance_type": item.get("InstanceType")}
     parents: list[str] = []
     parent_types: list[str] = []
+    # If describe failed, create no network keys. Drawing "could not read" as
+    # "outside the VPC" would be false.
     if item.get("_described"):
         attributes.update(
             {
@@ -92,6 +107,10 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
 
 
 def state(item: dict[str, Any]) -> str | None:
+    """State probe, state tier only (`Service.state`). The value is also in
+    the listing response, so it can be read even when the detail call is
+    denied.
+    """
     value = item.get("NotebookInstanceStatus")
     return str(value) if value else None
 

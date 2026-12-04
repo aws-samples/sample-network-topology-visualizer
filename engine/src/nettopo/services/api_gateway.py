@@ -1,10 +1,37 @@
 """Collect REST API configuration and load balancer links through VPC
-links.
+links (REST API v1; contract seam 2, schema 2.10.0, ADR 0002 section
+12-3).
 
-Record stage-variable targets in unresolved_vpc_links without resolving
-them. Exclude integration URIs, policies, keys, and stage variable
-values
-from output.
+The question answered is "does this API reach a private NLB through a
+VPC link". One node is one REST API. The parent is the region (an API
+does not live in a VPC; on screen it sits in the regional resource row,
+canvas section 17.35). HTTP and WebSocket APIs (v2) produce the same
+node type from `api_gateway_v2.py`. Their listing API differs, so there
+are two collected types and their denials show up separately.
+
+Edge `vpc_link` (API to load balancer, directed):
+1. Per API, `GetResources(embed=methods)`: the `connectionId` (VPC link
+   ID) of method integrations with `connectionType` = `VPC_LINK`.
+2. If any such API exists, one `GetVpcLinks` call for the pair. The
+   `targetArns` of a link are NLB ARNs.
+3. Build the load balancer node ID from the (region, account, name) of
+   the NLB ARN (`EdgeDraft.by_id`). Links to the same load balancer make
+   one line (`vpc_link_ids`, `vpc_link_names`).
+Unresolved links are not invented; they go in `unresolved_vpc_links` as
+"<ref> <reason>". Record stage-variable targets in unresolved_vpc_links
+without resolving them (`${stageVariables...}` = `stage_variable`,
+because the value differs per deployment stage). Other reasons: an ID
+missing from the link list (`link_not_found`) and an NLB not in this
+snapshot (`not_collected`, pass 3).
+
+IAM narrows the single action `apigateway:GET` by path ARN
+(`/restapis`, `/restapis/*/resources`, `/vpclinks`; stack B
+`ReadApiGateway`), so it is not a wildcard action. The guard checks the
+read verb on the boto3 operation names (`GetRestApis`, `GetResources`,
+`GetVpcLinks`) (invariant 1). The API name is the single
+`"apigateway:GET"`.
+Store configuration only. Exclude integration URIs, policies, keys, and
+stage variable values from output.
 """
 
 from __future__ import annotations
@@ -35,10 +62,13 @@ WHY_ATTR = "unresolved_vpc_links"
 
 
 def lb_ref(arn: str) -> tuple[str, str, str] | None:
+    """Map an ELBv2 ARN (load balancer or listener) to (region, account, load
+    balancer name). Return None for any other shape."""
     parts = str(arn).split(":", 5)
     if len(parts) != 6 or parts[0] != "arn" or parts[2] != "elasticloadbalancing":
         return None
     res = parts[5].split("/")
+    # loadbalancer/app/<name>/<id> or listener/app/<name>/<id>/<id>
     if len(res) < 3 or res[0] not in ("loadbalancer", "listener"):
         return None
     return parts[3], parts[4], res[2]
@@ -109,6 +139,9 @@ def link_edges(
     uses: list[tuple[str, str | None]],
     links: dict[str, dict[str, Any]] | None,
 ) -> tuple[list[EdgeDraft], list[str]]:
+    """Turn (VPC link ID, load balancer or listener ARN the integration
+    points at directly, or None) pairs into (one edge per load balancer,
+    reason lines). Shared by v1 and v2."""
     per: dict[str, dict[str, Any]] = {}
     why: set[str] = set()
     for link, uri in uses:
@@ -144,7 +177,7 @@ def link_edges(
             nid,
             tid,
             None,
-            True,
+            True,  # API forwards to that load balancer
             {"vpc_link_ids": sorted(v["ids"]), "vpc_link_names": sorted(v["names"])},
             by_id=True,
             ref=v["name"],

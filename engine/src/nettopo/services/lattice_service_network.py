@@ -1,9 +1,40 @@
 """Collect VPC Lattice service networks and VPC and service
-associations.
+associations (contract seam 2, schema 2.11.0, ADR 0002 section 13-3).
 
-Exclude failed or deleting associations from links. On additional query
-failure, omit the affected attribute and record its reason in
-partial_reasons.
+A service network is a regional resource. It does not live in a VPC, so
+the parent is the region. The VPCs and services attached to it are read
+with two follow-up calls:
+
+- `ListServiceNetworkVpcAssociations(serviceNetworkIdentifier=...)`
+  gives edge `lattice_vpc_association` (service network to VPC,
+  undirected, found by VPC ID because VPC IDs do not collide across
+  accounts). Clients inside that VPC call the services of this network
+  by name.
+- `ListServiceNetworkServiceAssociations(serviceNetworkIdentifier=...)`
+  gives edge `lattice_service_association` (service network to service).
+  The screen shows it in the two details panels, not as a line
+  (`docs/canvas-principles.md` section 17.40).
+
+Unresolved links are not invented. `unresolved_vpc_associations` holds
+"<vpc id> not_collected" (pass 3, a VPC not in this snapshot), and the
+same goes for services (`unresolved_service_associations`). Dead
+associations (`DELETE_IN_PROGRESS`, `CREATE_FAILED`) make no line. A
+denied follow-up call becomes a reason on that network: omit the
+affected attribute, draw no line, and record the reason in
+partial_reasons (invariant 4). "No VPC attached"
+(`vpc_association_count` = 0) and "not read" (key absent plus partial)
+must not look the same.
+
+If the owner account (the account in the ARN) is in scope, attribute
+the node to it (RAM sharing, ADR 0002 section 2, `Ctx.attribute`). The
+view from an account the network is shared with sees only its own
+associations (same reason as in the `core_network.py` header), so only
+the owner account view becomes a node.
+
+The `status` of associations and of the network is stored only as the
+`state` of the association line (same as TGW attachment lines). The dev
+account has no Lattice, so this was measured only against synthetic
+fixtures.
 """
 
 from __future__ import annotations
@@ -37,6 +68,8 @@ _VPCS = "_VpcAssociations"
 _SVCS = "_ServiceAssociations"
 VPC_WHY = "unresolved_vpc_associations"
 SVC_WHY = "unresolved_service_associations"
+# The association does not exist yet (or any more), so draw no line
+# (ADR 0002 section 3; Lattice states are upper case with underscores).
 DEAD = frozenset({"DELETE_IN_PROGRESS", "CREATE_FAILED"})
 
 
@@ -73,6 +106,7 @@ def enrich(client: Any, items: list[Fetched]) -> list[Fetched]:
 def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft | None:
     raw_owner = arn_account(str(item.get("arn") or ""))
     if raw_owner and raw_owner != ctx.account_id and raw_owner in ctx.scope_accounts:
+        # The owner account view sees every association (see module docstring).
         return None
     owner, extra = ctx.attribute({"OwnerId": raw_owner})
     native = str(item["id"])

@@ -266,9 +266,11 @@ body {
 #probs {
   position: absolute; left: 12px; bottom: 10px; z-index: 4; width: 28px; height: 28px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none;
-  background: var(--err); color: #ffffff; font-weight: 800; font-size: 16px; line-height: 1;
+  background: var(--err); color: var(--bg); font-weight: 800; font-size: 16px; line-height: 1;
   border: 2px solid #ffffff; box-shadow: 0 2px 10px rgba(0, 0, 0, .5);
 }
+/* 「!」 글자 = 그 화면의 바탕색(§17.44 · 2026-12-02 대비 올림) — 어두운 화면 = 검정에 가까운 글자(빨강 위 흰 글자는 3.55 : 1 이라 4.5 가 안 된다 → 5.49) ·
+   밝은 화면 = 흰 글자 그대로(`--bg` = #ffffff · 짙은 빨강 위 5.36) */
 #probs[hidden] { display: none; }
 #probs.on { outline: 2px solid var(--accent); outline-offset: 2px; }
 #probs:not([hidden]) ~ #help { left: 50px; max-width: calc(100% - 158px); }
@@ -286,6 +288,8 @@ body {
 #probpop .psec + .psec { border-top: 1px solid var(--line); }
 #probpop .pst { font-weight: 650; margin-bottom: 6px; }
 #probpop .pl { line-height: 1.6; padding: 4px 0 4px 10px; border-left: 3px solid var(--err); margin-bottom: 5px; }
+/* 「사용량」 절의 줄(§17.25-1) — `.pl` 과 같은 모양 · 다른 이름(배너 줄 `.pl[data-kind]` 를 세는 검사 115·146 과 섞이지 않게) */
+#probpop .plu { line-height: 1.6; padding: 4px 0 4px 10px; border-left: 3px solid var(--err); margin-bottom: 5px; }
 #probpop .pnote { color: var(--dim); margin-bottom: 6px; }
 #probpop .pacts { display: flex; gap: 6px; margin-bottom: 6px; }
 #probpop .lbtn {
@@ -336,7 +340,10 @@ body {
 }
 #side .hrow:hover { background: var(--chip); }
 #side .hrow.on { border-left-color: var(--accent); background: var(--chip); }
-#side .hrow .hat { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 줄 맨 앞 시각 = `MM/DD HH:MM` + 시간대 표지(§17.43). 표지가 길면(`UTC+5:30` 등 반 시간 시간대) 이름 칸 12em 을 지키려고
+   **표지만** 시각 아래로 내려간다 — 시각과 이름은 한 줄에 남는다(아래 「이름이 먼저 보인다」 · 2026-11-30 안 A). */
+#side .hrow .hat { color: var(--text); font-variant-numeric: tabular-nums; white-space: normal; max-width: calc(100% - 12em - 8px); }
+#side .hrow .hat .ht, #side .hrow .hat .hz { white-space: nowrap; }
 /* 이름이 먼저 보인다(§3j J0 · 검사 118 ①) — 폭이 모자라면 시각·반복이 다음 줄로 내려가고 이름 칸은 12em 을
    지킨다. 188 배포본에서 한 줄에 우겨 넣은 상태 줄 7개가 전부 「로드밸…」로 잘렸다(2026-09-28). */
 #side .hrow { flex-wrap: wrap; row-gap: 2px; }
@@ -427,23 +434,23 @@ body.cmp #chrome .cbtn:not([data-act="zin"]):not([data-act="zout"]):not([data-ac
 /* 상단바 안의 보기 선택(AZ·서브넷)·범례·ⓘ — 높이·글자는 상단바 `.btn` 과 같다(검사 68). */
 #awsbar { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; font-size: 12px; }
 #awsbar .ck { display: flex; align-items: center; gap: 5px; color: var(--text); cursor: pointer; user-select: none; white-space: nowrap; }
-#awsbar .ck input { margin: 0; accent-color: #8C4FFF; width: 14px; height: 14px; cursor: pointer; }
+#awsbar .ck input { margin: 0; accent-color: var(--vpc); width: 14px; height: 14px; cursor: pointer; }
 #awsbar button.btn { font: inherit; font-size: 12px; }
 /* 팝오버는 상단바 오른쪽(범례·ⓘ 버튼) 바로 아래에 뜬다 */
 #stage.aws #awsleg, #stage.aws #awsnote {
-  position: absolute; right: 12px; top: 10px; background: #161b22; border: 1px solid #30363d; border-radius: 8px;
-  padding: 10px 12px; font-size: 12px; line-height: 1.6; color: #c9d1d9; z-index: 6;
+  position: absolute; right: 12px; top: 10px; background: var(--pop); border: 1px solid var(--pop-line); border-radius: 8px;
+  padding: 10px 12px; font-size: 12px; line-height: 1.6; color: var(--ptext); z-index: 6;
 }
 #awsnote { max-width: 560px; }
 #awsleg { width: 340px; max-height: calc(100% - 70px); overflow: auto; line-height: 1.3 !important; }
-#awsleg h4 { margin: 8px 0 4px; color: #8b949e; font-size: 11.5px; font-weight: 600; }
+#awsleg h4 { margin: 8px 0 4px; color: var(--mute); font-size: 11.5px; font-weight: 600; }
 #awsleg h4:first-child { margin-top: 0; }
 #awsleg .aw-lg { display: flex; align-items: center; gap: 9px; padding: 2px 0; }
 #awsleg .aw-lg svg { flex: none; }
 #svg.aws .aw-ic, #svg.aws .aw-pt, #svg.aws .aw-sn, #svg.aws .aw-vt { cursor: pointer; }
 #svg.aws .aw-hitl { cursor: pointer; }
-#svg.aws .aw-vt:hover .aw-tri, #svg.aws .aw-vt:hover .aw-vn { fill: #fff; }
-#svg.aws .aw-vpc.aw-open .aw-vb { stroke: #e6edf3; stroke-width: 2; }
+#svg.aws .aw-vt:hover .aw-tri, #svg.aws .aw-vt:hover .aw-vn { fill: var(--hl-hover); }
+#svg.aws .aw-vpc.aw-open .aw-vb { stroke: var(--head); stroke-width: 2; }
 /* 검색 흐림(§17.21) · VPC 는 틀·이름만(안의 서브넷·AZ 는 자기 판정). 클릭 흐림은 검색이 남긴 것(.aw-skeep)을 건너뛴다 = 검색이 이긴다(§17.18-3) */
 #svg.aws .aw-sdim, #svg.aws .aw-vpc.aw-sdimv > :not(.aw-sn):not(.aw-az) { opacity: .25; }
 /* 비교 칸 「생김」 시각의 흐림(§3j J4 개정 · QA B P8) — 검색 흐림과 같은 0.25 · 검색 흐림과 다른 클래스(칸 안에는 검색이 없지만 서로 지우지 않게) */
@@ -452,115 +459,132 @@ body.cmp #chrome .cbtn:not([data-act="zin"]):not([data-act="zout"]):not([data-ac
 #svg.aw-sel .aw-sn:not(.aw-hl):not(.aw-ctx):not(.aw-skeep), #svg.aw-sel .aw-az:not(.aw-ctx):not(.aw-skeep), #svg.aw-sel .aw-reg:not(.aw-ctx):not(.aw-skeep),
 #svg.aw-sel .aw-acct:not(.aw-ctx):not(.aw-skeep), #svg.aw-sel .aw-glob:not(.aw-ctx):not(.aw-skeep),
 #svg.aw-sel .aw-vpc:not(.aw-hl):not(.aw-ctx):not(.aw-skeep) > :not(.aw-sn):not(.aw-az) { opacity: .2; }
-#svg.aw-sel .aw-ln.aw-hl .aw-vis { stroke: #f0f6fc; stroke-width: 2.4; }
-#svg.aw-sel .aw-sn.aw-hl > rect:first-child { stroke: #f0f6fc; stroke-width: 1.8; }
-#svg.aw-sel .aw-vpc.aw-hl .aw-vb { stroke: #f0f6fc; stroke-width: 2.2; }
-#svg.aw-sel #aw-ar path { fill: #f0f6fc; }
-#stage.aws #awscard { position: absolute; width: 560px; max-width: calc(100% - 24px); max-height: 72%; overflow: hidden; flex-direction: column; background: #161b22; border: 1px solid #484f58;
-  border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.5); font-size: 12px; z-index: 5; color: #c9d1d9; }
+#svg.aw-sel .aw-ln.aw-hl .aw-vis { stroke: var(--hl); stroke-width: 2.4; }
+#svg.aw-sel .aw-sn.aw-hl > rect:first-child { stroke: var(--hl); stroke-width: 1.8; }
+#svg.aw-sel .aw-vpc.aw-hl .aw-vb { stroke: var(--hl); stroke-width: 2.2; }
+#svg.aw-sel #aw-ar path { fill: var(--hl); }
+#stage.aws #awscard { position: absolute; width: 560px; max-width: calc(100% - 24px); max-height: 72%; overflow: hidden; flex-direction: column; background: var(--pop); border: 1px solid var(--pop-edge);
+  border-radius: 8px; box-shadow: 0 10px 30px var(--card-sh); font-size: 12px; z-index: 5; color: var(--ptext); }
 /* 긴 창에서도 투명도 줄이 창 안에 남는다 — 몸통만 줄어들고 스크롤한다(30계정에서 몸통이 창보다 길어 줄이 창 밖으로 밀려 잘렸다) */
 #awscard .aw-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px 12px; }
-#awscard .aw-op { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #161b22; border-top: 1px solid #30363d;
-  border-radius: 0 0 8px 8px; color: #8b949e; user-select: none; }
-#awscard .aw-op input { flex: 1; accent-color: #8b949e; margin: 0; }
-#awscard .aw-op b { width: 34px; text-align: right; color: #c9d1d9; font-weight: 500; }
-#awscard h3 { margin: 0; font-size: 13.5px; color: #e6edf3; overflow-wrap: break-word; }
-#awscard h3 .aw-tri { color: #8b949e; margin-right: 6px; }
-#awscard .aw-sub { color: #8b949e; margin: 2px 0 8px; }
+#awscard .aw-op { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--pop); border-top: 1px solid var(--pop-line);
+  border-radius: 0 0 8px 8px; color: var(--mute); user-select: none; }
+#awscard .aw-op input { flex: 1; accent-color: var(--mute); margin: 0; }
+#awscard .aw-op b { width: 34px; text-align: right; color: var(--ptext); font-weight: 500; }
+#awscard h3 { margin: 0; font-size: 13.5px; color: var(--head); overflow-wrap: break-word; }
+#awscard h3 .aw-tri { color: var(--mute); margin-right: 6px; }
+#awscard .aw-sub { color: var(--mute); margin: 2px 0 8px; }
 /* 대장 58 콘솔 딥링크 — 부제 아래 한 줄. 눌러야 이동한다(자동 요청 0). */
-#awscard .aw-clink { display: inline-block; margin: 0 0 8px; color: #58a6ff; font-size: 11.5px; text-decoration: none; }
+#awscard .aw-clink { display: inline-block; margin: 0 0 8px; color: var(--link); font-size: 11.5px; text-decoration: none; }
 #awscard .aw-clink:hover { text-decoration: underline; }
 /* 칸 머리(라우팅 테이블·보안 그룹·네트워크 ACL)의 작은 「콘솔 ↗」 · 링크 옆 소유 계정 안내(계정이 둘 이상인 화면) */
 #awscard h4 .aw-clink-s { margin: 0 0 0 6px; font-weight: 400; font-size: 11px; }
-#awscard .aw-cacct { color: #8b949e; font-size: 11px; margin-left: 4px; }
+#awscard .aw-cacct { color: var(--mute); font-size: 11px; margin-left: 4px; }
 #awscard table { border-collapse: collapse; width: 100%; }
 /* 정보창 = 콘솔 표현(§17.11 「콘솔 표현 원칙」 · 사용자 결정 2026-10-24) — 폭 560 · ID 는 중간에서 끊지 않는다(`break-all` 금지 · 한 낱말이 칸보다 길 때만 꺾는다) */
-#awscard td { border-top: 1px solid #21262d; padding: 4px 3px; vertical-align: top; white-space: pre-wrap; overflow-wrap: break-word; }
-#awscard td:first-child { color: #8b949e; width: 150px; }
+#awscard td { border-top: 1px solid var(--rule); padding: 4px 3px; vertical-align: top; white-space: pre-wrap; overflow-wrap: break-word; }
+#awscard td:first-child { color: var(--mute); width: 150px; }
 /* 누르면 그 정보창으로 가는 줄 값(§17.41 「웹 ACL」 → 그 WAF) */
-#awscard td.aw-go { color: #79c0ff; text-decoration: underline; cursor: pointer; }
-#awscard td.aw-go:hover, #awscard td.aw-go:focus-visible { background: #21262d; outline: none; }
+#awscard td.aw-go { color: var(--link2); text-decoration: underline; cursor: pointer; }
+#awscard td.aw-go:hover, #awscard td.aw-go:focus-visible { background: var(--rule); outline: none; }
 #awscard .aw-mem { margin-top: 8px; }
-#awscard .aw-mem div { padding: 3px 0; border-top: 1px solid #21262d; }
-#awscard .aw-mem small { color: #8b949e; display: block; }
+#awscard .aw-mem div { padding: 3px 0; border-top: 1px solid var(--rule); }
+#awscard .aw-mem small { color: var(--mute); display: block; }
 /* 묶음 멤버 줄 = 누르면 그 낱개 정보창(§17.11 · 검사 162) — 줄 모양은 위 글자 줄과 같고 누를 수 있다는 것만 더한다 */
-#awscard .aw-mem .aw-mr { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid #21262d; border-radius: 0;
-  color: #c9d1d9; font: inherit; padding: 3px 4px; cursor: pointer; }
-#awscard .aw-mem .aw-mr:hover, #awscard .aw-mem .aw-mr:focus-visible { background: #21262d; color: #e6edf3; outline: none; }
+#awscard .aw-mem .aw-mr { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--rule); border-radius: 0;
+  color: var(--ptext); font: inherit; padding: 3px 4px; cursor: pointer; }
+#awscard .aw-mem .aw-mr:hover, #awscard .aw-mem .aw-mr:focus-visible { background: var(--rule); color: var(--head); outline: none; }
 #awscard .aw-mem .aw-mr[hidden], #awscard .aw-mem .aw-memz[hidden] { display: none; }
-#awscard .aw-mem .aw-memn, #awscard .aw-mem .aw-memz { border-top: 0; color: #8b949e; font-size: 11.5px; }
-#awscard .aw-mem .aw-mema { background: none; border: 0; padding: 0; color: #58a6ff; font: inherit; cursor: pointer; }
-#awscard .aw-mem .aw-memq { display: block; width: 100%; box-sizing: border-box; margin: 6px 0 4px; padding: 4px 6px; background: #0d1117;
-  border: 1px solid #30363d; border-radius: 4px; color: #e6edf3; font: inherit; }
-#awscard .aw-back { display: block; margin: 0 0 6px; padding: 0; background: none; border: 0; color: #58a6ff; font: inherit; font-size: 11.5px; cursor: pointer; }
+#awscard .aw-mem .aw-memn, #awscard .aw-mem .aw-memz { border-top: 0; color: var(--mute); font-size: 11.5px; }
+#awscard .aw-mem .aw-mema { background: none; border: 0; padding: 0; color: var(--link); font: inherit; cursor: pointer; }
+#awscard .aw-mem .aw-memq { display: block; width: 100%; box-sizing: border-box; margin: 6px 0 4px; padding: 4px 6px; background: var(--inbg);
+  border: 1px solid var(--pop-line); border-radius: 4px; color: var(--head); font: inherit; }
+#awscard .aw-back { display: block; margin: 0 0 6px; padding: 0; background: none; border: 0; color: var(--link); font: inherit; font-size: 11.5px; cursor: pointer; }
 #awscard .aw-back:hover, #awscard .aw-back:focus-visible { text-decoration: underline; outline: none; }
-#awscard .aw-rtb { color: #c9d1d9; cursor: pointer; user-select: none; display: block; width: fit-content; margin-top: 6px; padding: 3px 8px;
-  border: 1px solid #30363d; border-radius: 5px; background: #21262d; }
-#awscard .aw-rtb:hover { border-color: #8b949e; }
-#awscard .aw-rtl { margin: 2px 0 4px; padding-left: 4px; border-left: 2px solid #30363d; }
-#awscard .aw-rtl h4 { margin: 8px 0 3px; font-size: 12px; color: #e6edf3; overflow-wrap: break-word; }
+#awscard .aw-rtb { color: var(--ptext); cursor: pointer; user-select: none; display: block; width: fit-content; margin-top: 6px; padding: 3px 8px;
+  border: 1px solid var(--pop-line); border-radius: 5px; background: var(--rule); }
+#awscard .aw-rtb:hover { border-color: var(--mute); }
+#awscard .aw-rtl { margin: 2px 0 4px; padding-left: 4px; border-left: 2px solid var(--pop-line); }
+#awscard .aw-rtl h4 { margin: 8px 0 3px; font-size: 12px; color: var(--head); overflow-wrap: break-word; }
 #awscard .aw-rtl .aw-r { display: flex; gap: 10px; padding: 2px 4px; border-radius: 4px; cursor: pointer; }
-#awscard .aw-rtl .aw-r:hover { background: #21262d; }
+#awscard .aw-rtl .aw-r:hover { background: var(--rule); }
 #awscard .aw-rtl .aw-r > span:first-child { width: 150px; flex: none; font-family: ui-monospace, Menlo, monospace; overflow-wrap: break-word; }
 #awscard .aw-rtl .aw-r > span:last-child { white-space: pre-wrap; overflow-wrap: break-word; min-width: 0; }
 #awscard .aw-rtl .aw-r.aw-t > span { width: auto; flex: 1 1 auto; min-width: 0; font-family: inherit; }
 #awscard .aw-rtl .aw-r.aw-nk { cursor: default; }
 #awscard .aw-rtl .aw-r.aw-nk:hover { background: none; }
+/* VPC 「보안 그룹」 줄 = 누르면 규칙 표가 줄 바로 아래 펼쳐진다(§17.11 「VPC 보안 그룹 줄」) — 표지는 CSS 글자(줄 글자에 섞지 않는다) */
+/* 표지·초점 테 = 화면 색 표(`--mute` · `--link` — 어두운 화면 값은 옛 고정 색 그대로 · 밝은 화면 = 흰 바탕 대비 6.11 · 5.19 · 검사 204 「보안 그룹 줄」) */
+#awscard .aw-rtl .aw-r.aw-xr > span:first-child::before { content: '\25B8\00A0'; color: var(--mute); }
+#awscard .aw-rtl .aw-r.aw-xr[aria-expanded="true"] > span:first-child::before { content: '\25BE\00A0'; }
+#awscard .aw-rtl .aw-r.aw-xr:focus-visible { outline: 1px solid var(--link); }
+/* VPC 목록 칸의 줄(네트워크 ACL · 보안 그룹 — §17.11 「VPC 목록 줄 모양」 · 검사 197 ⑧) = 이름이 남은 폭을 다 쓰고(최소 12em · 한 줄) 수 칸은 오른쪽 끝에
+   붙어 꺾지 않는다(줄마다 같은 오른쪽 끝 · 같은 글자 기준선). 이름 + 수가 한 줄에 안 들어가면 **수가** 다음 줄 오른쪽 끝으로 내려가고 이름은 한 줄에
+   남는다(§17.11 「이름이 먼저 보인다」와 같은 길). 이름 혼자 줄 폭보다 길 때만 마지막 수단으로 꺾는다(전체 이름 = title). 🔴 옛 판 = 이름 칸 150px 고정 +
+   고정폭 글꼴 + 아무 데서나 꺾기 — 56자 이름이 하이픈마다 4줄로 꺾이고 수 글자가 줄 맨 위에 붙어 줄이 어긋나 보였다(사용자 신고 2026-12-04) */
+#awscard .aw-rtl .aw-r.aw-ls { flex-wrap: wrap; row-gap: 0; align-items: baseline; }
+#awscard .aw-rtl .aw-r.aw-ls > span:first-child { width: auto; flex: 1 1 auto; min-width: 12em; font-family: inherit; overflow-wrap: anywhere; }
+#awscard .aw-rtl .aw-r.aw-ls > span:last-child { flex: none; margin-left: auto; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+/* 펼친 몸통(`xRow` — 보안 그룹 줄의 규칙 표 · §17.11 「VPC 목록 줄 모양」 · 검사 197 ⑨) = 네 변이 다 있는 상자(옛 왼쪽 선과 같은 2px · 화면 색 표의 선 색 —
+   밝은 화면도 따른다) · 표가 테두리에 닿지 않는 안쪽 여백. 🔴 옛 판 = 왼쪽 선만(그것도 어두운 화면 색 고정) — 반쯤 그린 상자로 보였다(사용자 신고 2026-12-04) */
+#awscard .aw-rtl .aw-xb { margin: 2px 0 8px 12px; padding: 6px 8px; border: 2px solid var(--pop-line); border-radius: 4px; }
 #awscard .aw-secs { margin-top: 4px; }
-#awscard .aw-obsh { margin: 10px 0 3px; padding-top: 6px; border-top: 1px solid #30363d; font-size: 12px; font-weight: 600; color: #e6edf3; }
-#awscard .aw-bh { color: #f85149; font-weight: 600; }
-#awscard .aw-mt { color: #8b949e; }
-#awscard .aw-wn { color: #d29922; font-weight: 600; }
+#awscard .aw-obsh { margin: 10px 0 3px; padding-top: 6px; border-top: 1px solid var(--pop-line); font-size: 12px; font-weight: 600; color: var(--head); }
+#awscard .aw-bh { color: var(--st-bad); font-weight: 600; }
+#awscard .aw-mt { color: var(--mute); }
+#awscard .aw-wn { color: var(--st-warn); font-weight: 600; }
 
 /* ---- 사용률(§17.25) — 막대·메뉴·목록은 `#svg` 밖 HTML. 그림(배지·세모)의 모양은 SVG 속성이고 여기는 고르기 상태뿐이다 ---- */
-#awsut { display: none; position: absolute; left: 12px; top: 10px; z-index: 5; align-items: center; gap: 8px; font-size: 12px; color: #c9d1d9; }
-#awsut .ut-l { color: #8b949e; }
-#awsut .ut-seg { display: inline-flex; border: 1px solid #30363d; border-radius: 6px; overflow: hidden; }
-#awsut button { font: inherit; font-size: 12px; color: #c9d1d9; background: #161b22; border: 0; padding: 4px 9px; cursor: pointer; }
-#awsut .ut-seg button + button { border-left: 1px solid #30363d; }
-#awsut .ut-v.on { background: #30363d; color: #f0f6fc; }
-#awsut .ut-b { border: 1px solid #30363d; border-radius: 6px; }
-#awsut .ut-b.on { border-color: #8b949e; }
+#awsut { display: none; position: absolute; left: 12px; top: 10px; z-index: 5; align-items: center; gap: 8px; font-size: 12px; color: var(--ptext); }
+#awsut .ut-l { color: var(--mute); }
+#awsut .ut-seg { display: inline-flex; border: 1px solid var(--pop-line); border-radius: 6px; overflow: hidden; }
+#awsut button { font: inherit; font-size: 12px; color: var(--ptext); background: var(--pop); border: 0; padding: 4px 9px; cursor: pointer; }
+#awsut .ut-seg button + button { border-left: 1px solid var(--pop-line); }
+#awsut .ut-v.on { background: var(--pop-line); color: var(--hl); }
+#awsut .ut-b { border: 1px solid var(--pop-line); border-radius: 6px; }
+#awsut .ut-b.on { border-color: var(--mute); }
 #awsut button:disabled { opacity: .35; cursor: default; }
-#awsut .ut-chip { display: inline-flex; align-items: center; gap: 4px; background: #1f2630; border: 1px solid #FF9F1C; border-radius: 12px; padding: 1px 4px 1px 10px; }
+#awsut .ut-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--uhov); border: 1px solid var(--ut); border-radius: 12px; padding: 1px 4px 1px 10px; }
 #awsut .ut-chip button { background: none; padding: 0 5px; }
-#awsut .ut-pop { position: absolute; left: 0; top: 34px; background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 8px 10px; max-height: 60vh; overflow: auto; }
-#awsut .ut-h { color: #8b949e; font-size: 11.5px; margin: 2px 0 6px; }
-#awsut .ut-g { color: #8b949e; font-size: 11px; margin: 8px 0 2px; }
+#awsut .ut-pop { position: absolute; left: 0; top: 34px; background: var(--pop); border: 1px solid var(--pop-line); border-radius: 8px; padding: 8px 10px; max-height: 60vh; overflow: auto; }
+#awsut .ut-h { color: var(--mute); font-size: 11.5px; margin: 2px 0 6px; }
+#awsut .ut-g { color: var(--mute); font-size: 11px; margin: 8px 0 2px; }
 #awsut .ut-w { display: flex; width: 100%; text-align: left; padding: 3px 6px; border-radius: 4px; }
-#awsut .ut-w:hover, #awsut .ut-r:hover { background: #1f2630; }
+#awsut .ut-w:hover, #awsut .ut-r:hover { background: var(--uhov); }
 #awsut .ut-ck { display: inline-block; width: 16px; }
 #awsut .ut-tabs { display: flex; gap: 4px; margin-bottom: 6px; }
-#awsut .ut-tab { border: 1px solid #30363d; border-radius: 6px; }
-#awsut .ut-tab.on { background: #30363d; color: #f0f6fc; }
+#awsut .ut-tab { border: 1px solid var(--pop-line); border-radius: 6px; }
+#awsut .ut-tab.on { background: var(--pop-line); color: var(--hl); }
 #awsut table { border-collapse: collapse; white-space: nowrap; }
-#awsut th { color: #8b949e; font-weight: 500; text-align: left; padding: 3px 10px 3px 0; border-bottom: 1px solid #30363d; }
+#awsut th { color: var(--mute); font-weight: 500; text-align: left; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--pop-line); }
 #awsut td { padding: 3px 10px 3px 0; }
 #awsut .ut-r { cursor: pointer; }
-#awsut .ut-r.on td { color: #f0f6fc; }
-#awsut .ut-bar { display: inline-block; height: 6px; background: #FF9F1C; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
-#awsut .ut-sh { color: #8b949e; font-size: 11px; }
+#awsut .ut-r.on td { color: var(--hl); }
+#awsut .ut-bar { display: inline-block; height: 6px; background: var(--ut); border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+#awsut .ut-sh { color: var(--mute); font-size: 11px; }
+/* 사용량 계산 예산(§17.25-1) — 막대의 「· 계산 중 n/N · 최대 N분 전 계산 · 5분 단위」 · 목록 「계산」 칸 */
+#awsut .ut-age { color: var(--mute); font-size: 11.5px; }
 /* 고르기 — 고른 선은 자기 색 그대로 3.8px(0.25s) · 다른 선 .25 · 배지 .3 · 다른 세모 숨김 · 아이콘 .35 */
 @keyframes utgrow { to { stroke-width: 3.8px; } }
 #svg.aw-upick .aw-ln.aw-uhl .aw-vis, #svg.aw-upick .aw-fl.aw-uhl .aw-flv { animation: utgrow .25s forwards; }
 #svg.aw-upick .aw-ln:not(.aw-uhl), #svg.aw-upick .aw-fl:not(.aw-uhl) { opacity: .25; }
 #svg.aw-upick .aw-ub:not(.aw-uhl), #svg.aw-upick .aw-wg { opacity: .3; }
-#svg.aw-upick .aw-ub.aw-uhl { fill: #f0f6fc; }
+#svg.aw-upick .aw-ub.aw-uhl { fill: var(--hl); }
 /* 사용률 세모 층(§17.25 「성능」) — 그림과 같은 판 · 누르기를 받지 않는다 */
 #awsutl { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 #svg.aw-upick .aw-utt:not(.aw-uhl), #awsutl.aw-upick .aw-utt:not(.aw-uhl) { display: none; }
 #svg.aw-upick .aw-ic:not(.aw-uhl), #svg.aw-upick .aw-pt:not(.aw-uhl) { opacity: .35; }
-#svg.aw-upick .aw-ic.aw-uhl, #svg.aw-upick .aw-pt.aw-uhl { filter: drop-shadow(0 0 4px rgba(240, 246, 252, .55)); }
+#svg.aw-upick .aw-ic.aw-uhl, #svg.aw-upick .aw-pt.aw-uhl { filter: drop-shadow(0 0 4px var(--uglow)); }
 #svg.aw-upick .aw-vpc.aw-uhl .aw-vb { stroke-width: 3.8; }
-#svg.aw-upick .aw-sn.aw-uhl > rect:first-child { stroke: #f0f6fc; stroke-width: 2.4; }
+#svg.aw-upick .aw-sn.aw-uhl > rect:first-child { stroke: var(--hl); stroke-width: 2.4; }
 
 /* 콘솔식 표(§17.11 「콘솔 표현 원칙」) — 머리줄 + 열(콘솔 열 이름·순서) · 560 에 안 들어가면 두 줄 행(둘째 줄 = 나머지 열 · 회색 작은 글씨).
    열 폭은 열 정의(`w`)로 고정해 행끼리 줄이 맞는다 · ID 칸은 한 줄(끊지 않는다) · 행은 `.aw-r`(누르면 그 자원 · 검사 129 의 줄 누름과 같은 길) */
 #awscard .aw-tbl { margin: 2px 0 4px; }
-#awscard .aw-tbl .aw-gh, #awscard .aw-rtl .aw-r.aw-g { display: block; padding: 3px 4px; border-top: 1px solid #21262d; border-radius: 0; }
-#awscard .aw-tbl .aw-gh { color: #8b949e; font-weight: 600; font-size: 11.5px; border-top: 0; }
+#awscard .aw-tbl .aw-gh, #awscard .aw-rtl .aw-r.aw-g { display: block; padding: 3px 4px; border-top: 1px solid var(--rule); border-radius: 0; }
+#awscard .aw-tbl .aw-gh { color: var(--mute); font-weight: 600; font-size: 11.5px; border-top: 0; }
 #awscard .aw-tbl .aw-l1, #awscard .aw-tbl .aw-l2 { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
-#awscard .aw-tbl .aw-l2 { color: #8b949e; font-size: 11px; margin-top: 1px; }
+#awscard .aw-tbl .aw-l2 { color: var(--mute); font-size: 11px; margin-top: 1px; }
 /* 칸 = 정해진 폭(열 정의 w) · 🔁 2026-10-26 칸 내용이 칸보다 길면 칸이 넓어진다(`min-width: min-content`) — 옛 `min-width: 0` 은 글자가 옆 칸 위로 넘치거나
    (ID 칸 nowrap) 마지막 칸이 글자 한 자 폭으로 눌려 줄 높이가 비정상으로 커졌다(마지막 칸 flex-shrink · 사용자 스크린샷 「가상 인터페이스」 표) */
 #awscard .aw-tbl .aw-l1 > span, #awscard .aw-tbl .aw-l2 > span { flex: none; width: auto; min-width: min-content; font-family: inherit; white-space: normal; overflow-wrap: break-word; }
@@ -569,17 +593,57 @@ body.cmp #chrome .cbtn:not([data-act="zin"]):not([data-act="zout"]):not([data-ac
 /* 사용자가 지은 긴 이름 칸(`any` · 예: CloudFront 오리진 이름) — 칸 폭(열 정의 w)을 지키고 낱말 안에서도 줄을 바꾼다. 칸 겹침·가로 넘침 0 (검사 164) */
 #awscard .aw-tbl span.aw-c-any { min-width: 0; overflow-wrap: anywhere; }
 #awscard .aw-tbl span.aw-c-last { flex: 1 0 auto; }
-#awscard .aw-tbl .aw-st-ok { color: #3fb950; }
+#awscard .aw-tbl .aw-st-ok { color: var(--st-ok); }
 #awscard .aw-tbl .aw-st-ok::before { content: '✓ '; }
-#awscard .aw-tbl .aw-st-bad { color: #f85149; font-weight: 600; }
+#awscard .aw-tbl .aw-st-bad { color: var(--st-bad); font-weight: 600; }
 #awscard .aw-tbl .aw-st-bad::before { content: '⊘ '; }
-#awscard .aw-tbl .aw-tmt { color: #8b949e; padding: 3px 4px; }
+#awscard .aw-tbl .aw-tmt { color: var(--mute); padding: 3px 4px; }
 /* 칸 안의 작은 탭(콘솔 탭 순서 · 예: TGW 라우팅 테이블 「연결 · 전파 · 접두사 목록 참조 · 경로」) */
-#awscard .aw-tabs { display: flex; gap: 2px; margin: 4px 0 2px; border-bottom: 1px solid #30363d; }
-#awscard .aw-tab { background: none; border: 0; border-bottom: 2px solid transparent; color: #8b949e; font: inherit; font-size: 11.5px; padding: 3px 8px; cursor: pointer; }
-#awscard .aw-tab[aria-selected="true"] { color: #e6edf3; border-bottom-color: #58a6ff; }
-#awscard .aw-tab:hover, #awscard .aw-tab:focus-visible { color: #e6edf3; outline: none; }
+#awscard .aw-tabs { display: flex; gap: 2px; margin: 4px 0 2px; border-bottom: 1px solid var(--pop-line); }
+#awscard .aw-tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--mute); font: inherit; font-size: 11.5px; padding: 3px 8px; cursor: pointer; }
+#awscard .aw-tab[aria-selected="true"] { color: var(--head); border-bottom-color: var(--link); }
+#awscard .aw-tab:hover, #awscard .aw-tab:focus-visible { color: var(--head); outline: none; }
 #awscard .aw-tpane[hidden] { display: none; }
-#awscard .aw-rtl .aw-gd { color: #8b949e; font-size: 11.5px; margin: 0 0 4px; overflow-wrap: break-word; }
+#awscard .aw-rtl .aw-gd { color: var(--mute); font-size: 11.5px; margin: 0 0 4px; overflow-wrap: break-word; }
 /* ID·CIDR 낱말은 한 줄(§17.11 「콘솔 표현 원칙」 — 하이픈·빗금에서 꺾이지 않는다) */
 #awscard .aw-nb { white-space: nowrap; }
+
+/* ================ 화면 색(§17.44 · 사용자 요청 2026-12-02) ================
+   어두운 화면 = 위 값 그대로다 — 아래 :root 는 §17 칸(정보창·범례·사용률 막대)이 쓰던 글자 색을 이름으로 옮긴 것이고 값은 같다.
+   밝은 화면 = `html[data-theme="light"]`(i18n.js `NT_THEME` 가 단다 · 어두운 화면에는 속성이 없다).
+   🔴 그림(SVG)의 색은 여기서 칠하지 않는다 — 내보낸 파일에는 CSS 가 없다(검사 125) · 그림 색은 aws-canvas.js `PAL_LIGHT` 가 속성으로 굽는다.
+      여기는 화면 둘레(상단바·패널·메뉴·독·「!」·정보창·범례 팝오버)와 상호작용 상태(강조·고르기)뿐이다. */
+:root {
+  --pop: #161b22; --pop-line: #30363d; --pop-edge: #484f58; --rule: #21262d; --mute: #8b949e; --ptext: #c9d1d9; --head: #e6edf3;
+  --hl: #f0f6fc; --hl-hover: #fff; --link: #58a6ff; --link2: #79c0ff; --inbg: #0d1117; --uhov: #1f2630; --ut: #FF9F1C;
+  --st-ok: #3fb950; --st-bad: #f85149; --st-warn: #d29922; --vpc: #8C4FFF; --uglow: rgba(240, 246, 252, .55); --card-sh: rgba(0,0,0,.5);
+}
+/* 밝은 화면 — 바탕 흰색 · 면은 옅은 회색 · 글자 ≥ 4.5 : 1 · 상태색 = 짙고 채도 높게(§17.44 「색 표」) */
+html[data-theme="light"] {
+  --bg: #ffffff; --lane: #f6f8fa; --box: #eef1f4; --chip: #ffffff; --line: #d0d7de; --wire: #57606a;
+  --text: #1f2328; --dim: #59636e; --accent: #1f2328;
+  --ok: #1a7f37; --warn: #9a6700; --err: #cf222e;
+  --pop: #ffffff; --pop-line: #d0d7de; --pop-edge: #afb8c1; --rule: #eaeef2; --mute: #59636e; --ptext: #1f2328; --head: #1f2328;
+  --hl: #1f2328; --hl-hover: #000000; --link: #0969da; --link2: #0550ae; --inbg: #ffffff; --uhov: #eef1f4; --ut: #be7303;
+  --st-ok: #1a7f37; --st-bad: #cf222e; --st-warn: #7d4e00; --vpc: #925ffe; --uglow: rgba(31, 35, 40, .45); --card-sh: rgba(31, 35, 40, .18);
+}
+/* 그림자·가림막은 값 안에 색이 박혀 있어 줄째로 바꾼다(검정 그림자는 흰 바탕에서 지저분하다) */
+html[data-theme="light"] #monpop.on, html[data-theme="light"] #scopes.on { box-shadow: 0 8px 24px rgba(31, 35, 40, .15); }
+html[data-theme="light"] #modal { background: rgba(246, 248, 250, .78); }
+html[data-theme="light"] #modal .mcard { box-shadow: 0 20px 60px rgba(31, 35, 40, .25); }
+html[data-theme="light"] #probs { box-shadow: 0 2px 10px rgba(31, 35, 40, .3); }
+html[data-theme="light"] #probpop { box-shadow: 0 12px 36px rgba(31, 35, 40, .18); }
+/* 배너의 출처 글자(수집 시각)는 어두운 화면에서 투명도로 한 칸 낮춘다(.75) — 흰 바탕에서 그 투명도면 3.36 : 1 로 떨어진다(검사 204).
+   밝은 화면은 투명도 대신 한 칸 옅은 회색(대비 4.93 · `--dim` 5.74 보다 낮다 = 여전히 한 칸 낮다) */
+html[data-theme="light"] #bans .bsrc { opacity: 1; color: #656d76; }
+/* 스위치(오른쪽 아래 버튼 줄 · 「PNG」 아래) — 칸 둘 · 지금 색 칸 = 글자 색 + 아래 막대(두 화면 같은 모양) */
+#chrome .ctheme { padding: 0; }
+#chrome .ctheme .th { flex: 1 1 0; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--dim); }
+#chrome .ctheme .th + .th { border-left: 1px solid var(--line); }
+#chrome .ctheme .th:hover { color: var(--text); }
+#chrome .ctheme .th.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+#chrome .ctheme svg { display: block; }
+/* 저장하지 못했을 때 몇 초 서는 안내(flow.js `themeNote` · 처음 쓸 때 만든다) — 버튼 줄 왼쪽 */
+#theme-note { position: absolute; right: 100px; bottom: 10px; z-index: 6; max-width: 340px; padding: 6px 10px; background: var(--box);
+  border: 1px solid var(--warn); border-radius: 4px; color: var(--text); font-size: 12px; line-height: 1.4; }
+#theme-note[hidden] { display: none; }

@@ -4,6 +4,37 @@ Confirm round-trip traffic with matching forward and reverse records.
 Check for no traffic on internet gateway and VPC peering paths. Require
 NODATA for every relevant ENI across the entire evaluation window.
 Missing records alone do not establish no traffic or blocking.
+
+Covers the round-trip pairs that prove subnet -> IGW and peering paths
+actually carried traffic (S5 step 1), plus step 2 (ADR 0008 D4c): TGW
+attachment crossings (Crossing) and subnet silences (silences). The rules
+are canon in ADR 0008 "D4b revision" (1 to 6, especially 5-1 with the final
+U6 values), D4c, and ADR 0009 D2-4 and the D5 table. The constants in this
+file are the code-side canon of those values.
+
+"No traffic" is said only with NODATA (D4c 4). Missing records do not mean
+no traffic (delivery delay, sampling, outside the window). Only when the
+NODATA records that AWS wrote ("nothing to record for this ENI in this
+span") cover the whole evaluation window, for every ENI of that subnet, is
+it "not flowing". There is still no path that produces "blocked" (metrics
+say that).
+
+Only round-trip pairs count. One outgoing ACCEPT record does not prove a
+packet crossed that path (correction 2: ACCEPT is not delivery). An ACCEPT
+record on the same ENI with the 5-tuple reversed must be in the same window
+to make one pair.
+
+Read-only. Clients come only from client_factory(account, region, service)
+(test_readonly checks this file too). The guard blocks HeadBucket,
+HeadObject and FilterLogEvents, so the bucket region is resolved first with
+GetBucketLocation and the bucket is read with a client of that region (so
+the region retry of botocore does not call HeadBucket). ReadOnlyViolation is
+never caught. When GetBucketLocation itself gets a 301 without a region
+hint, the guarded session skips the redirect and raises ClientError (=
+"could not read"); see awsguard._no_head_bucket_redirect.
+
+Never put AWS message text in the reason sentence (why): it contains ARNs,
+bucket names and log group names. Errors go to detail as codes only.
 """
 
 from __future__ import annotations
@@ -18,6 +49,7 @@ from typing import Any
 from botocore.exceptions import BotoCoreError, ClientError
 
 from .awsguard import ReadOnlyViolation
+from .deadline import DEADLINE_TEXT, Deadline, DeadlineReached, open_step
 from .metrics import WINDOW_SECONDS, _window
 from .model import Snapshot, split_node_id
 from .services.base import STATUS_BY_ERROR_CODE
@@ -31,24 +63,49 @@ from .sources import (
     missing_fields,
 )
 
+# ---- Final U6 values (ADR 0008 5-1) ----
 
+# Where DescribeLogStreams(orderBy=LastEventTime) stops. lastEventTimestamp is
+# updated 327 to 5,853 seconds later than reality (ADR 0009 measurement), so
+# stop at streams more than 3 hours older than the window start.
 STREAM_SLACK_SECONDS = 10_800
+# Limits (counted only; when reached, record capped and use what was found).
+# U10 tunes them against measured run time in the dev account.
 MAX_STREAMS_PER_LOG = 500
 MAX_PAGES_PER_STREAM = 20
 MAX_OBJECTS_PER_LOG = 300
 MAX_UNCOMPRESSED_BYTES = 2 * 1024**3
 MAX_RECORDS = 500_000
 MAX_CALLS = 3_000
+# S3 file name time vs record time (ADR 0009 measurement): records of window
+# [ws, we) are only in files whose name time is in
+# [ws - 300 - aggregation interval, we + 60].
 S3_FILE_EARLY_SECONDS = 300
 S3_FILE_LATE_SECONDS = 60
-DEFAULT_INTERVAL = 600
+DEFAULT_INTERVAL = 600  # MaxAggregationInterval default (AWS)
 _READ_CHUNK = 1 << 20
 
+# ---- "Not flowing" (ADR 0008 D4c 4) ----
+# Evaluation window = the metric window shifted earlier by L = aggregation
+# interval + delivery slack. Slack = ADR 0009 measurement 4 (CWL <= 180 s, S3
+# <= 600 s).
 NODATA_SLACK_SECONDS: dict[str, int] = {"cloud-watch-logs": 180, "s3": 600}
+# Upper bound of the gap between consecutive NODATA records. Measured (lab F5,
+# 60 s interval): start values are exactly 60 s apart, so the gap is 0.
 NODATA_GAP_SECONDS = 10
+# Structure call used only by the "not flowing" verdict. It is a permission of
+# the structure section, not the flow log section (W3 item 2, RDS ENI, already
+# needs it). Do not mix it into REQUIRED_ACTIONS (that list is what the flow
+# log parameter opens).
 STRUCTURE_ACTIONS: tuple[str, ...] = ("ec2:DescribeNetworkInterfaces",)
 API_ENI = "ec2:DescribeNetworkInterfaces"
 
+# Every policy name of the calls this reader makes (U9). Must equal the flow
+# log section of stacks A and B and the table in docs/required-permissions.md
+# section 1-3 (infra/tests/test_stack_template.py), and the calls this file
+# actually makes (test_flowlogs.py measures them via AST). If one is missing,
+# every log shows "no permission" even when the customer turns the parameter
+# on. The policy name of ListObjectsV2 is s3:ListBucket.
 REQUIRED_ACTIONS: tuple[str, ...] = (
     "logs:DescribeLogGroups",
     "logs:DescribeLogStreams",
@@ -64,6 +121,9 @@ CWL = "cloud-watch-logs"
 S3 = "s3"
 FIREHOSE = "kinesis-data-firehose"
 
+# Path number (traffic-path) -> the target types that number names / the ones
+# we count. 8 = IGW (Nitro), 2 = IGW or gateway endpoint, 4/5 = peering within
+# or across regions. 1, 3, 6 and 7 are not counted.
 IGW = "internet_gateway"
 EIGW = "egress_only_internet_gateway"
 VPCE = "vpc_endpoint"
@@ -76,6 +136,10 @@ PATH_NAMES: dict[str, frozenset[str]] = {
 }
 COUNTABLE: dict[str, str] = {"8": IGW, "2": IGW, "4": PCX, "5": PCX}
 PEERING_PATHS = frozenset({"4", "5"})
+# Prefix -> type for route targets not in the structure (unresolved_refs).
+# Egress-only IGWs are not collected, so they always land here. Subnet ids
+# (failed associations) also come mixed into this list but have no type and
+# are ignored.
 UNRESOLVED_KIND: tuple[tuple[str, str], ...] = (
     ("eigw-", EIGW),
     ("igw-", IGW),
@@ -91,6 +155,9 @@ _THROTTLED = frozenset(
 ) | {"SlowDown"}
 _NOT_FOUND = frozenset({"NoSuchBucket", "NoSuchKey", "ResourceNotFoundException"})
 
+# ---- Reason sentences (ADR 0009 D5 table, canvas-principles section 3k K3) ----
+# The key set equals the schema flow_log_why_code enum (test_flowlogs compares
+# them). Never put identifiers in these sentences.
 
 WHY: dict[str, str] = {
     "access_denied": "이 로그를 읽을 권한이 없다 — 스택 파라미터로 읽기를 허용한다",
@@ -109,7 +176,12 @@ WHY: dict[str, str] = {
     "throttled": "AWS 가 요청이 많다며 거절했다 — 거기까지 읽은 기록만 쓴다",
     "traffic_reject_only": "거부(REJECT) 기록만 남기는 로그라 흐른다는 근거가 되지 않는다",
 }
+# Codes the engine no longer emits since 1.3.0 (ADR 0008 D4c 1 and 3). They
+# stay in the schema enum because of old documents; removing them would be a
+# major bump and break history comparison. test_flowlogs checks
+# WHY | RETIRED_WHY == enum.
 RETIRED_WHY = frozenset({"format_parquet", "reader_pending_tgw"})
+# Split sentences only when the same code needs a different customer action.
 _WHY_VARIANT: dict[tuple[str, str], str] = {
     (
         "kms",
@@ -159,6 +231,7 @@ _ENI_UNREAD_NOTE = "ENI 목록 못 읽음 — 흐름 없음 판정 안 함"
 _SHARED_UNREAD_NOTE = (
     "로그 그룹을 다른 흐름 로그와 같이 쓰는데 ENI 목록 못 읽음 — 이 로그 줄은 세지 않음"
 )
+# Order of detail counters = order of the screen title (ADR 0008 5-1).
 _COUNTERS: tuple[tuple[str, str], ...] = (
     ("skipdata", "SKIPDATA"),
     ("ambiguous", "모호"),
@@ -167,12 +240,15 @@ _COUNTERS: tuple[tuple[str, str], ...] = (
     ("unknown_subnet", "구조에 없는 서브넷"),
     ("other_format", "형식 다른 줄"),
     ("other_log", "다른 로그 줄"),
+    # TGW (ADR 0008 D4c 3): the dropped count is a sum of packets
+    # (packets-lost-*). Blocking is told by metrics; these are only hints.
     ("lost_blackhole", "버림(블랙홀)"),
     ("lost_no_route", "버림(경로 없음)"),
     ("lost_mtu", "버림(MTU 초과)"),
     ("lost_ttl", "버림(TTL 만료)"),
     ("tgw_one_way", "한쪽 기록만"),
 )
+# Dropped packet fields of TGW records -> counter names.
 _TGW_LOST: tuple[tuple[str, str], ...] = (
     ("packets-lost-blackhole", "lost_blackhole"),
     ("packets-lost-no-route", "lost_no_route"),
@@ -185,10 +261,14 @@ def why_of(code: str, variant: str | None = None) -> str:
     return _WHY_VARIANT.get((code, variant or ""), WHY[code])
 
 
+# ---- Output ----
 
 
 @dataclass(frozen=True, slots=True)
 class LogResult:
+    """One row of sources[].resources[] (schema flow_log_resource). kind,
+    account and region are not serialized; observation (U7) uses them only
+    to split source rows."""
 
     id: str
     level: str
@@ -216,6 +296,10 @@ class LogResult:
 
 @dataclass(frozen=True, slots=True)
 class Proof:
+    """One bundle of round-trip pairs. With route_id it feeds
+    by_subnet[observed_on] of that route line; without it (VPC logs that
+    have no subnet field) it is used only for the peering line. observed_on
+    = subnet node id (or VPC node id)."""
 
     target_id: str
     observed_on: str
@@ -226,6 +310,9 @@ class Proof:
 
 @dataclass(frozen=True, slots=True)
 class Crossing:
+    """One crossing proven by TGW flow logs (ADR 0008 D4c 3). attachments =
+    node ids (sorted) of the two crossed attachments that exist in the
+    structure; pairs = number of records that got an answer."""
 
     attachments: tuple[str, ...]
     pairs: int
@@ -238,13 +325,18 @@ class FlowLogReading:
     proofs: tuple[Proof, ...] = ()
     calls: int = 0
     window_seconds: int = WINDOW_SECONDS
+    # "Not flowing" (D4c 4): subnet proofs with pairs == 0. They only become
+    # up items of by_subnet in route rows.
     silences: tuple[Proof, ...] = ()
     crossings: tuple[Crossing, ...] = ()
 
 
+# ---- Structure index ----
 
 _Net = ipaddress.IPv4Network | ipaddress.IPv6Network
 _Addr = ipaddress.IPv4Address | ipaddress.IPv6Address
+# (result, evidence key). result = ok, mismatch, ambiguous, unknown_subnet,
+# skip.
 _Attr = tuple[str, tuple[str, str, str | None] | None]
 
 
@@ -255,10 +347,14 @@ class _Route:
     kind: str
     native: str
     nets: tuple[_Net, ...]
+    # A route with an unknown destination (prefix list pl-) makes longest
+    # match untrustworthy.
     unknown: bool
 
 
 class _Structure:
+    """Index once only the structure facts the reader needs. Never re-infer
+    structure here; use only what layer 1 drew."""
 
     def __init__(self, snapshot: Snapshot) -> None:
         nodes = {node.id: node for node in snapshot.nodes}
@@ -267,6 +363,8 @@ class _Structure:
         self.vpc_subnets: dict[str, list[str]] = {}
         self.region_subnets: dict[str, set[str]] = {}
         self.vpc_cidrs: dict[str, tuple[_Net, ...]] = {}
+        # Attachment native id -> node id. TGW records may lack a region
+        # (cross-region peering attachments), so look up by id alone.
         attachments: dict[str, set[str]] = {}
         mains: dict[str, list[str]] = {}
         for node in sorted(snapshot.nodes, key=lambda n: n.id):
@@ -286,15 +384,23 @@ class _Structure:
                 mains.setdefault(node.parent_id or "", []).append(node.id)
             elif node.type == "transit_gateway_attachment" and node.native_id:
                 attachments.setdefault(node.native_id, set()).add(node.id)
+        # If the same id maps to two nodes (an impossible structure), trust
+        # neither.
         self.attachments = {
             native: next(iter(ids))
             for native, ids in attachments.items()
             if len(ids) == 1
         }
+        # If there is more than one main table (an impossible structure),
+        # trust neither.
         self.main = {vpc: ids[0] for vpc, ids in mains.items() if len(ids) == 1}
         self.explicit: dict[str, list[tuple[str, str]]] = {}
         routes: dict[str, list[_Route]] = {}
         for edge in sorted(snapshot.edges, key=lambda e: e.id):
+            # Network ACL associations are the same association type (acl- ->
+            # subnet). Count only route table ones: mixing them would give
+            # every subnet "two explicit associations", so no table could be
+            # chosen, and main-table subnets would lose their main table.
             if not edge.source.startswith("route_table/"):
                 continue
             if edge.type == "association" and edge.target.startswith("subnet/"):
@@ -337,6 +443,8 @@ class _Structure:
         return self.by_native.get((node_type, region, native))
 
     def table_of(self, subnet_id: str) -> str | None:
+        """The table the subnet actually uses. With an explicit association
+        that is not associated, unknown (None)."""
         explicit = self.explicit.get(subnet_id)
         if explicit:
             live = sorted(rtb for rtb, state in explicit if state == "associated")
@@ -344,6 +452,8 @@ class _Structure:
         return self.main.get(self.subnet_vpc.get(subnet_id, ""))
 
     def vpc_tables(self, vpc_id: str) -> list[str] | None:
+        """Every table used by the subnets of that VPC. If any is unknown,
+        None (peering is not counted per VPC)."""
         subnets = self.vpc_subnets.get(vpc_id) or []
         tables: set[str] = set()
         for subnet in subnets:
@@ -365,6 +475,9 @@ class _Structure:
                 ):
                     best, best_len = route, net.prefixlen
         named = PATH_NAMES[path]
+        # General form of "ambiguous" (ADR 0008 5-1): if a route with an
+        # unknown destination has the same type as the path number, it may
+        # be the narrower one.
         for route in self.routes.get(rtb, ()):
             if not route.unknown or route.kind not in named:
                 continue
@@ -382,6 +495,8 @@ class _Structure:
         return "ok", best
 
     def _outside_vpc(self, vpc_id: str, dst: _Addr) -> bool:
+        # IPv6 VPC CIDRs are not collected, so IPv6 is judged only by the
+        # path number and longest match (ADR 0008 5-1).
         return dst.version != 4 or not any(
             dst in net for net in self.vpc_cidrs.get(vpc_id, ())
         )
@@ -398,6 +513,8 @@ class _Structure:
         return "ok", (route.target_id, subnet_id, route.edge_id)
 
     def attribute_vpc(self, vpc_id: str, path: str, dst_raw: str) -> _Attr:
+        """VPC log without a subnet field: peering only, and only when every
+        table of that VPC sends to the same pcx-."""
         if path not in PEERING_PATHS:
             return "skip", None
         dst = _addr(dst_raw)
@@ -433,6 +550,7 @@ def _addr(value: str) -> _Addr | None:
         return None
 
 
+# ---- Read buffer and budget ----
 
 
 class _Stop(Exception):
@@ -449,7 +567,8 @@ class _Stop(Exception):
 class _Failed(Exception):
     """Signal a log read failure.
 
-    The caller discards records temporarily read from the affected log.
+    The caller discards records temporarily read from the affected log
+    and moves on to the next candidate.
     """
 
     def __init__(self, code: str, detail: str | None = None) -> None:
@@ -488,8 +607,12 @@ class _Egress:
     log_id: str
 
 
+# (region, ENI, start, protocol, src, sp, dst, dp)
 _EgressKey = tuple[str, str, int, str, str, str, str, str]
+# An ingress record seen from the egress side: (region, ENI, protocol, dst,
+# dp, src, sp). Equal to the egress key without start.
 _PairKey = tuple[str, str, str, str, str, str, str]
+# TGW record: (attachment, pair, protocol, src, sp, dst, dp)
 _TgwKey = tuple[str, str, str, str, str, str, str]
 
 
@@ -497,18 +620,33 @@ _TgwKey = tuple[str, str, str, str, str, str, str]
 class _Buffer:
     """Temporarily store traffic records and NODATA intervals from one
     log.
+
+    Merge only after reading to the end (or to throttling or a cap); on an
+    error midway, discard.
     """
 
     egress: dict[_EgressKey, _Egress] = field(default_factory=dict)
     ingress: set[_PairKey] = field(default_factory=set)
     counts: dict[str, int] = field(default_factory=dict)
+    # At least one list call succeeded = this log "was read".
     listed: bool = False
     capped: bool = False
+    # CWL: at least one line matched the declared shape.
     fitted: bool = False
+    # "Not flowing" (D4c 4): ENI -> start of NODATA records, ENIs with an OK
+    # record in the read range, and whether SKIPDATA was seen.
     nodata: dict[str, list[int]] = field(default_factory=dict)
     active: set[str] = field(default_factory=set)
     skipped: bool = False
+    # TGW (D4c 3): (attachment, pair, protocol, src, sp, dst, dp) -> API. Time
+    # is not in the key (the same flow is recorded every minute).
     tgw: dict[_TgwKey, str] = field(default_factory=dict)
+    # What was dropped on hitting a cap (2026-10-15 QA B B-07), written to
+    # detail (_cap_notes). Reading goes newest first, so the dropped side is
+    # always the older side. Number of streams that hit the page cap, the max
+    # of the oldest event time (ms) read from those streams (records after it
+    # were read in full from every stream), stream or object cap, and the
+    # per-run budget (_Stop).
     page_capped: int = 0
     kept_after_ms: int | None = None
     stream_capped: bool = False
@@ -520,6 +658,8 @@ class _Buffer:
 
 
 def _keep(store: dict[_EgressKey, _Egress], key: _EgressKey, record: _Egress) -> None:
+    """If the same record comes from two logs, keep the one that resolved
+    the subnet (ADR 0008 5-1)."""
     existing = store.get(key)
     if existing is None or (
         existing.subnet_id is None and record.subnet_id is not None
@@ -534,6 +674,10 @@ _ACTIONS = frozenset({"ACCEPT", "REJECT", "-"})
 class _Parser:
     """Read VPC flow logs in log.fields order and validate source and
     format.
+
+    S3 already confirmed the format with the header line, so a different
+    field count makes the whole log format_mismatch. CWL has no header line,
+    so each line is checked (feed_cwl).
     """
 
     def __init__(
@@ -550,8 +694,13 @@ class _Parser:
     ) -> None:
         self.log = log
         self.structure = structure
+        # Foreign line filter 2 (ADR 0008 5): when a group is shared without
+        # an owner field, only lines of these ENIs belong to this log.
         self.owned = owned
         self.start, self.end = window
+        # Start of the range that collects "not flowing" evidence (D4c 4,
+        # evaluation window minus aggregation interval). Pairs (proofs) still
+        # use only [start, end).
         self.read_start = self.start if read_start is None else read_start
         self.budget = budget
         self.drop = drop
@@ -569,6 +718,10 @@ class _Parser:
         return None if at is None else tokens[at]
 
     def _foreign(self, tokens: Sequence[str]) -> bool:
+        """Is this a line of another flow log sharing the group (ADR 0008 5,
+        foreign line filter)? Without the filter, round trips of a
+        neighboring subnet are counted for the target of this log (measured
+        in W3 item 4, lab F4 and F5)."""
         log = self.log
         if log.level == "network_interface":
             return tokens[self.index["interface-id"]] != log.target
@@ -603,6 +756,11 @@ class _Parser:
         )
 
     def feed_cwl(self, tokens: Sequence[str], buf: _Buffer) -> None:
+        """Note: when several flow logs write to the same log group, their lines mix
+        in one stream (ADR 0008 item 5). Skip and count only lines not in the
+        declared shape. Checking the field count alone would cut a same-width line
+        of another format into the wrong columns, so the column shape is checked
+        too."""
         if not tokens:
             return
         if not self._fits(tokens):
@@ -625,6 +783,8 @@ class _Parser:
                 buf.skipped = True
             return
         if status == "NODATA":
+            # A record whose interface-id is - (regional NAT) is attributed
+            # to no ENI (D4c 4 condition 5).
             start = _int(tokens[self.index["start"]])
             eni = tokens[self.index["interface-id"]]
             if start is not None and eni != "-":
@@ -637,6 +797,8 @@ class _Parser:
             return
         start = _int(tokens[self.index["start"]])
         if start is not None and self.read_start <= start < self.end:
+            # Accept or reject alike: "a record exists" disproves "no flow"
+            # (D4c 4 condition 4).
             active = tokens[self.index["interface-id"]]
             if active != "-":
                 buf.active.add(active)
@@ -710,6 +872,10 @@ class _Parser:
 class _TgwParser:
     """Read TGW packets-lost-* fields and count discarded packets by
     cause.
+
+    TGW flow log records (ADR 0008 D4c 3). Plugs into the same place as
+    _Parser (feed, feed_cwl). There is no action field; drops are counted by
+    packets-lost-*. A record whose pair is - is not evidence.
     """
 
     def __init__(
@@ -792,6 +958,7 @@ def _int(value: str) -> int | None:
         return None
 
 
+# ---- Error -> reason ----
 
 
 def _error_why(exc: ClientError | BotoCoreError) -> tuple[str, str | None]:
@@ -824,6 +991,11 @@ class _Clients:
             except ReadOnlyViolation:
                 raise
             except Exception as exc:
+                # An entry failure (assume, credentials) is "could not read"
+                # too. It is not a log read permission (cross-account
+                # entry); writing access_denied would send people to the
+                # stack parameter. See the comment at the same place in
+                # metrics.read_metrics.
                 operation = getattr(exc, "operation_name", None)
                 label = f"sts:{operation}" if operation else "nettopo:client_factory"
                 code = (
@@ -835,6 +1007,7 @@ class _Clients:
         return self._cache[key]
 
 
+# ---- CloudWatch Logs path ----
 
 
 def _read_cwl(
@@ -854,6 +1027,8 @@ def _read_cwl(
     for stream in sorted(streams):
         _events(client, budget, name, stream, window, parser, buf)
     if buf.counts.get("other_format") and not buf.fitted:
+        # Not one line matched = the declaration is wrong. Only skipping
+        # would silently become "no records".
         raise _Failed("format_mismatch", "모든 줄이 선언된 형식과 다르다")
 
 
@@ -877,6 +1052,8 @@ def _find_group(client: Any, budget: _Budget, name: str) -> dict[str, Any]:
 def _streams(
     client: Any, budget: _Budget, name: str, cutoff: int, buf: _Buffer
 ) -> list[str]:
+    """Receive streams by most recent event and stop at the first stream
+    whose lastEventTimestamp is older than (window start - 3 hours)."""
     cutoff_ms = cutoff * 1000
     found: list[str] = []
     token: str | None = None
@@ -894,11 +1071,15 @@ def _streams(
         for stream in response.get("logStreams") or []:
             last = stream.get("lastEventTimestamp")
             if last is None:
+                # Not updated yet; not a reason to stop. Read it if the
+                # stream is newly created.
                 if int(stream.get("creationTime") or 0) < cutoff_ms:
                     continue
             elif int(last) < cutoff_ms:
                 return found
             if len(found) == MAX_STREAMS_PER_LOG:
+                # Streams arrive by most recent event, so the dropped ones
+                # are those whose last record is older.
                 buf.capped = True
                 buf.stream_capped = True
                 return found
@@ -922,12 +1103,26 @@ def _events(
     first.
 
     Limit pages per log stream using MAX_PAGES_PER_STREAM. Record unread
-    logs
-    if the limit is reached before the query finishes.
+    logs if the limit is reached before the query finishes.
+
+    Read newest records first (startFromHead=False + nextBackwardToken,
+    2026-10-15 QA B B-07). When records crowd one stream and hit the page
+    cap, the dropped side must be the front (older side) of the read range,
+    because the pairing window (the metric window) is at its back. Reading
+    from the front would drop the recent records (the evidence) at the cap,
+    and flowing lines would lose their green (measured: about 310,000 lines
+    in 3 minutes, egress IGW green lost, B-10). Events inside one page are
+    still in ascending time order (CWL convention).
     """
     start, end = window
     token: str | None = None
     oldest_ms: int | None = None
+    # CWL signals the end only with "a response that returns the same
+    # token", which is one more call after the content pages. Calling only
+    # cap times would mark a stream with exactly cap pages as capped even
+    # though it reached the end. So call cap + 1 is used only to tell
+    # whether this is the end; if not, that page is the unread part. The
+    # same holds when reading backwards (nextBackwardToken).
     for page in range(MAX_PAGES_PER_STREAM + 1):
         kwargs: dict[str, Any] = {
             "logGroupName": name,
@@ -941,10 +1136,13 @@ def _events(
         budget.call()
         response = client.get_log_events(**kwargs)
         following = response.get("nextBackwardToken")
+        # At the end, CWL returns the received token unchanged (CWL
+        # convention).
         done = not following or following == token
         if page == MAX_PAGES_PER_STREAM and not done:
             buf.capped = True
             buf.page_capped += 1
+            # If nothing was read, the whole range up to the end is unread.
             cut = end * 1000 if oldest_ms is None else oldest_ms
             if buf.kept_after_ms is None or cut > buf.kept_after_ms:
                 buf.kept_after_ms = cut
@@ -959,6 +1157,7 @@ def _events(
         token = following
 
 
+# ---- S3 text path ----
 
 
 def _bucket(arn: str) -> tuple[str, str] | None:
@@ -973,6 +1172,8 @@ def _bucket(arn: str) -> tuple[str, str] | None:
 
 
 def _bucket_region(constraint: Any) -> str:
+    # GetBucketLocation returns None (or empty) for us-east-1 and "EU" for
+    # the old eu-west-1.
     if not constraint:
         return "us-east-1"
     if constraint == "EU":
@@ -1020,6 +1221,8 @@ def _read_s3(
     if located is None:
         raise _Failed("not_found")
     bucket, prefix = located
+    # Resolve the bucket region first: reading with a wrong region makes
+    # botocore try HeadBucket to find the region (blocked by the guard).
     budget.call()
     location = clients.get(log.account_id, log.region, "s3").get_bucket_location(
         Bucket=bucket
@@ -1036,6 +1239,11 @@ def _read_s3(
     stem = f"{log.account_id}_vpcflowlogs_{log.region}_{log.id}_"
     keys: list[str] = []
     span = (f"{low:%Y%m%dT%H%M}", f"{high:%Y%m%dT%H%M}")
+    # Collect the newest folders first and read the newest objects first
+    # (same reason as CWL _events, 2026-10-15 QA B B-07): when the object cap
+    # or run budget is hit, the dropped side must be the old objects. keys
+    # stays in ascending time order (names in a folder sort by (log id,
+    # time)).
     for folder in reversed(_folders(log, low, high, prefix)):
         keys = _list(client, budget, bucket, folder, stem, span, buf) + keys
         if len(keys) > MAX_OBJECTS_PER_LOG:
@@ -1065,6 +1273,9 @@ def _list(
     span: tuple[str, str],
     buf: _Buffer,
 ) -> list[str]:
+    """Only the files of this log inside one day (or hour) folder. Names
+    sort by (log id, time), so skip ahead with StartAfter and stop once past
+    this log id or once the time passes the end of the window."""
     low, high = span
     keys: list[str] = []
     token: str | None = None
@@ -1092,6 +1303,8 @@ def _list(
 
 
 def _gunzip(body: Any, budget: _Budget) -> Iterator[bytes]:
+    """Inflate gzip as a stream (including files of several concatenated
+    members). Content starting with PAR1 is not text."""
     inflater = zlib.decompressobj(zlib.MAX_WBITS | 16)
     first = True
     try:
@@ -1104,10 +1317,19 @@ def _gunzip(body: Any, budget: _Budget) -> Iterator[bytes]:
             if not chunk:
                 break
             while chunk:
+                # Cap the inflated size before inflating: a check afterwards
+                # would let the budget see one 1 MiB chunk only after it grew
+                # to about 1 GiB. Input not yet inflated stays in
+                # unconsumed_tail for the next round.
                 data = inflater.decompress(chunk, _READ_CHUNK)
                 if data:
                     budget.inflate(len(data))
                     yield data
+                # Check the member end (eof) first: at the end,
+                # unconsumed_tail is not empty either and the remaining
+                # bytes are in both it and unused_data (measured on
+                # CPython). Checking the tail first loops forever on empty
+                # output.
                 if inflater.eof:
                     chunk = inflater.unused_data
                     if chunk:
@@ -1156,6 +1378,8 @@ def _line(
     if not tokens:
         return header
     if header:
+        # The first line is the header. If it differs from the declared
+        # field order, columns would be cut wrongly.
         if tuple(tokens) != fields:
             raise _Failed("format_mismatch", "머리줄이 선언된 필드 순서와 다르다")
         return False
@@ -1163,6 +1387,7 @@ def _line(
     return False
 
 
+# ---- One log ----
 
 
 @dataclass(slots=True)
@@ -1171,6 +1396,25 @@ class _Outcome:
     why_code: str | None = None
     detail: str | None = None
     buf: _Buffer = field(default_factory=_Buffer)
+    # Set only when the reason line (`why`) replaces the code's sentence (`why_of`): a log cut by
+    # the time safety net (`_deadline_outcome`). Always None otherwise.
+    why: str | None = None
+
+
+def _deadline_outcome() -> _Outcome:
+    """One log cut by the time safety net (ADR 0011 D12, canvas-principles §3k K3 "time safety
+    net"). Same shape as the existing "unread" result (`used: false`, the tool's own stop limit
+    `capped`, no new schema vocabulary) + reason line = the deadline sentence.
+
+    Corrected 2026-12-01 (user approved the recommendation): putting the deadline sentence in
+    `detail` and leaving the reason line as the `capped` sentence ("hit the read limit ...") made
+    the second title line on screen (reason) talk about the read limit, contradicting the first
+    line (deadline), and the `why` of a source row whose logs were all cut became that sentence too
+    (`observe._merge_flow_log_sources` lifts the log's reason). So the reason line itself is the
+    deadline sentence, and `detail` is not set (the same sentence is not carried twice).
+    Note: a real limit (`_Stop("capped")`) does not take this path; it keeps the old sentence
+    (byte-identical)."""
+    return _Outcome(used=False, why_code="capped", why=DEADLINE_TEXT)
 
 
 def _read_one(
@@ -1217,6 +1461,10 @@ def _read_one(
 
 
 def _cap_notes(buf: _Buffer, window: tuple[int, int]) -> list[str]:
+    """What was not read on hitting a cap (2026-10-15 QA B B-07). Writing
+    only "partly read" does not tell a person whether the evaluation window
+    was missed. Reading goes newest first, so the missing side is the older
+    side; also write whether it reached into the evaluation window."""
     notes: list[str] = []
     if buf.page_capped and buf.kept_after_ms is not None:
         cut = datetime.fromtimestamp(buf.kept_after_ms // 1000, tz=timezone.utc)
@@ -1245,9 +1493,12 @@ def _cap_notes(buf: _Buffer, window: tuple[int, int]) -> list[str]:
     return notes
 
 
+# ---- Verdicts before reading (zero API calls) ----
 
 
 def _static(log: FlowLog, structure: _Structure) -> tuple[str, str | None] | None:
+    """The "could not read" verdicts decided before reading. The order is the rule: what
+    the customer should fix first comes first."""
     if log.level not in VPC_LEVELS:
         return _static_tgw(log, structure)
     if log.destination_type == FIREHOSE:
@@ -1271,6 +1522,8 @@ def _static(log: FlowLog, structure: _Structure) -> tuple[str, str | None] | Non
 
 
 def _static_tgw(log: FlowLog, structure: _Structure) -> tuple[str, str | None] | None:
+    """TGW family (D4c 3): no traffic type and no v2 format. Otherwise the
+    same order as VPC."""
     if log.destination_type == FIREHOSE:
         return "destination_firehose", None
     missing = missing_fields(log.fields, TGW_REQUIRED_FIELDS)
@@ -1290,6 +1543,8 @@ def _interval(log: FlowLog) -> int:
 
 
 def judged_window(log: FlowLog, window: tuple[int, int]) -> tuple[int, int]:
+    """Evaluation window for "not flowing" (D4c 4) = the metric window
+    shifted earlier by L = aggregation interval + delivery slack."""
     lag = _interval(log) + NODATA_SLACK_SECONDS.get(log.destination_type, 600)
     return window[0] - lag, window[1] - lag
 
@@ -1338,6 +1593,8 @@ def _attached(log: FlowLog, structure: _Structure) -> str | None:
 
 
 def _rank(log: FlowLog) -> tuple[bool, bool, bool, str]:
+    """Selection order (ADR 0009 D2-4): 1-2 has subnet-id, 2 ALL, 3 CWL, 4
+    id. The required fields of 1 are filtered by _static."""
     return (
         "subnet-id" not in log.fields,
         (log.traffic_type or "").upper() != "ALL",
@@ -1346,6 +1603,10 @@ def _rank(log: FlowLog) -> tuple[bool, bool, bool, str]:
     )
 
 
+# ---- Entry point ----
+
+
+PHASE_FLOW_LOGS = "flow_logs"
 
 
 def read_flow_logs(
@@ -1354,19 +1615,20 @@ def read_flow_logs(
     client_factory: Callable[[str, str, str], Any],
     *,
     at: str,
+    deadline: Deadline | None = None,
 ) -> FlowLogReading:
-    """Read flow logs and return traffic evidence and log query results.
+    """Read flow logs and find round-trip pairs.
 
-    Check traffic over the same interval as metrics. Evaluate NODATA in
-    a
-    separate interval that accounts for log delivery delay.
+    The window is the same `metrics._window(at)` as metrics; no wall clock is used. NODATA is
+    judged over a separate span that accounts for log delivery delay.
+    `deadline` = time safety net (state stage, ADR 0011 D12); one log is the unit (`_Run._read`).
     """
     structure = _Structure(snapshot)
     ws, we = _window(at)
     window = (int(ws.timestamp()), int(we.timestamp()))
     budget = _Budget()
     clients = _Clients(client_factory)
-    run = _Run(structure, clients, budget, window)
+    run = _Run(structure, clients, budget, window, deadline)
 
     logs = sorted(flow_logs, key=lambda log: (log.account_id, log.region, log.id))
     groups: dict[tuple[str, str, str], int] = {}
@@ -1386,6 +1648,8 @@ def read_flow_logs(
             (log.region, group or log.id), []
         ).append(log)
 
+    # 1 VPC level -> 2 subnet level -> 3 ENI level. Subnets covered by an
+    # earlier step are not counted again by a later one.
     for (region, _), group in sorted(by_level.get("vpc", {}).items()):
         run.group(group, variant="vpc", covered=False)
     for (region, subnet_native), group in sorted(by_level.get("subnet", {}).items()):
@@ -1396,6 +1660,8 @@ def read_flow_logs(
         everything = structure.region_subnets.get(region, set())
         whole = bool(everything) and everything <= run.covered_subnets()
         run.group(group, variant="network_interface", covered=whole)
+    # 4 TGW: no covering rule (each attachment is recorded separately). Read
+    # everything readable and merge by record key.
     for log in tgw_logs:
         run.tgw(log)
     run.silence()
@@ -1409,11 +1675,14 @@ class _Run:
         clients: _Clients,
         budget: _Budget,
         window: tuple[int, int],
+        deadline: Deadline | None = None,
     ) -> None:
         self.structure = structure
         self.clients = clients
         self.budget = budget
         self.window = window
+        self.deadline = deadline
+        self.reads = 0
         self.results: dict[str, LogResult] = {}
         self.counts: dict[str, dict[str, int]] = {}
         self.egress: dict[_EgressKey, _Egress] = {}
@@ -1421,13 +1690,41 @@ class _Run:
         self.covered_vpcs: set[str] = set()
         self._covered_subnets: set[str] = set()
         self.notes: dict[str, list[str]] = {}
+        # "Not flowing": records per VPC log read (D4c 4), and TGW records
+        # (3).
         self.used_logs: dict[str, FlowLog] = {}
         self.nodata: dict[str, dict[str, list[int]]] = {}
         self.skipped: set[str] = set()
         self.active: set[str] = set()
         self.tgw_records: dict[_TgwKey, tuple[str, str]] = {}
         self.silences: list[Proof] = []
+        # CWL groups used by more than one VPC flow log: (account, region,
+        # group name).
         self.shared: set[tuple[str, str, str]] = set()
+
+    def _read(
+        self, log: FlowLog, drop: frozenset[str], owned: frozenset[str] | None = None
+    ) -> _Outcome:
+        """One log = the unit of the time safety net (ADR 0011 D12, plan §6.4).
+
+        If there is no time left (or the backstop fires during the read), that log to the end is
+        "unread" (`used: false`, existing shape: the tool's own stop limit `capped` + reason line =
+        the deadline sentence, no new schema vocabulary, `_deadline_outcome`)."""
+        unit = self.reads
+        self.reads += 1
+        need = 0.0 if self.deadline is None else self.deadline.needs.call_s
+        if not open_step(self.deadline, PHASE_FLOW_LOGS, unit, need):
+            return _deadline_outcome()
+        try:
+            return _read_one(
+                log, self.structure, self.clients, self.budget, self.window, drop, owned
+            )
+        except DeadlineReached:
+            if self.deadline is None:
+                raise
+            # Drop the half-read records of this log (not merged yet; the unit is atomic)
+            self.deadline.cut(PHASE_FLOW_LOGS, unit)
+            return _deadline_outcome()
 
     def covered_subnets(self) -> set[str]:
         subnets = set(self._covered_subnets)
@@ -1443,7 +1740,10 @@ class _Run:
         why_code: str | None,
         variant: str | None = None,
         detail: Sequence[str] = (),
+        why: str | None = None,
     ) -> None:
+        """`why` is set only when an unread result (`_Outcome.why`) supplies the reason line itself
+        (time safety net); otherwise the code's sentence (`why_of`) is used."""
         kind = VPC_FLOW_LOG if log.level in VPC_LEVELS else TGW_FLOW_LOG
         self.results[log.id] = LogResult(
             id=log.id,
@@ -1454,7 +1754,7 @@ class _Run:
             region=log.region,
             attached_to=_attached(log, self.structure),
             why_code=why_code,
-            why=None if why_code is None else why_of(why_code, variant),
+            why=None if why_code is None else why or why_of(why_code, variant),
             detail=" · ".join(detail) or None,
         )
 
@@ -1478,15 +1778,7 @@ class _Run:
                         variant=dup_variant,
                     )
                     continue
-                outcome = _read_one(
-                    log,
-                    self.structure,
-                    self.clients,
-                    self.budget,
-                    self.window,
-                    drop,
-                    self._owned(log),
-                )
+                outcome = self._read(log, drop, self._owned(log))
                 if not outcome.used:
                     self.settle(
                         log,
@@ -1494,6 +1786,7 @@ class _Run:
                         why_code=outcome.why_code,
                         variant=log.destination_type,
                         detail=[outcome.detail] if outcome.detail else [],
+                        why=outcome.why,
                     )
                     continue
                 used = log
@@ -1548,6 +1841,9 @@ class _Run:
         if not log.delivered:
             notes.append(_UNDELIVERED_NOTE)
         self.notes[log.id] = [*self.notes.get(log.id, ()), *notes]
+        # Covering (ADR 0008 5-1): a VPC log that resolves subnets -> every
+        # subnet of that VPC; a subnet log -> that subnet. A VPC log without
+        # a subnet field cannot prove subnet lines, so it covers nothing.
         if log.level == "vpc" and attributable:
             vpc = self.structure.node("vpc", log.region, log.vpc_id)
             if vpc is not None:
@@ -1579,9 +1875,7 @@ class _Run:
                 detail=[problem[1]] if problem[1] else [],
             )
             return
-        outcome = _read_one(
-            log, self.structure, self.clients, self.budget, self.window, frozenset()
-        )
+        outcome = self._read(log, frozenset())
         if not outcome.used:
             self.settle(
                 log,
@@ -1589,6 +1883,7 @@ class _Run:
                 why_code=outcome.why_code,
                 variant=log.destination_type,
                 detail=[outcome.detail] if outcome.detail else [],
+                why=outcome.why,
             )
             return
         buf = outcome.buf
@@ -1632,6 +1927,7 @@ class _Run:
                 subnet = self.structure.node("subnet", log.region, log.target)
                 subnets = [subnet] if subnet else []
             else:
+                # An ENI-level log does not cover other ENIs (condition 1).
                 continue
             for subnet in subnets:
                 covering.setdefault(subnet, []).append(log)
@@ -1673,6 +1969,10 @@ class _Run:
                 )
 
     def _owned(self, log: FlowLog) -> frozenset[str] | None:
+        """Foreign line filter 2 (ADR 0008 5): when a log whose lines have no
+        owner field shares a group, only lines of the target ENIs belong to
+        this log. If the list cannot be read, the empty set = count
+        nothing."""
         if log.destination_type != CWL or log.level == "network_interface":
             return None
         if (log.account_id, log.region, str(log.destination)) not in self.shared:
@@ -1692,6 +1992,9 @@ class _Run:
         return frozenset(found)
 
     def _enis(self, subnet: str, log: FlowLog) -> list[str]:
+        """Every ENI of that subnet. Looking only at ENIs seen in the log
+        would miss ENIs whose records have not arrived yet. Empty list if
+        unreadable."""
         _, account, region, native = split_node_id(subnet)
         found = self._list_enis(account or "", region or "", "subnet-id", native)
         if found is None:
@@ -1704,6 +2007,8 @@ class _Run:
     def _list_enis(
         self, account: str, region: str, name: str, native: str
     ) -> list[str] | None:
+        """Every ENI matching the name filter (subnet-id, vpc-id). None if
+        unreadable."""
         found: list[str] = []
         token: str | None = None
         try:
@@ -1729,6 +2034,9 @@ class _Run:
             return None
 
     def _crossings(self) -> list[Crossing]:
+        """Crossed = round trip (D4c 3): (X, Y, t) counts only when
+        (X, Y, reverse t) or (Y, X, reverse t) exists. A record without an
+        answer counts as "one side only" for that log."""
         found: dict[tuple[str, str], list[Any]] = {}
         for key in sorted(self.tgw_records):
             api, log_id = self.tgw_records[key]

@@ -4,6 +4,52 @@ Group destinations sharing a target into one link. Resolve targets after
 full collection. Read customer-managed prefix list entries; retain only
 metadata for AWS-managed lists. On additional query failure, omit the
 affected attribute and record its reason in partial_reasons.
+
+The two edge kinds made here differ:
+- `association`: the target is known to be a subnet (`target_type="subnet"`).
+- `route`: the target kind is unknown (`target_type=None`). It can be
+  `igw-`, `nat-`, `tgw-`, `vpce-`, `eni-`, or a secondary resource (VPN,
+  Core Network). Pass 3 looks it up by native id and, if not found, leaves
+  it in `unresolved_refs` (ADR 0002 section 5). Missing nodes are never
+  invented.
+
+No line per destination: routes are grouped per target (ADR 0002 section 4).
+If 50 routes all go to the TGW, that is one line, not 50, and the
+destination list is an attribute of that line.
+
+Prefix list expansion (schema 2.10.0, ADR 0002 section 12-1, canvas
+principles section 17.33): for routes whose destination is `pl-...`, read
+names and owners with `DescribeManagedPrefixLists` in that pair (AWS
+managed = `OwnerId` "AWS", for example S3 and DynamoDB), and read CIDR
+entries with `GetManagedPrefixListEntries` only for customer managed lists
+(the AWS managed S3 list has hundreds of lines and is not customer
+configuration). These are table attributes, not edges: `prefix_lists`
+("<pl-id> <aws|customer> <name>"), `prefix_list_entries`
+("<pl-id> <CIDR>", customer managed only), and `prefix_list_entries_unread`
+(ids of customer managed lists whose entries could not be read). A denial
+is a reason on the tables that use the list (invariant 4, no key created):
+"list without a name" and "list whose name could not be read" must not
+look the same. Lists this account cannot see (sharing was cut) get no
+invented name (absent from the key).
+
+Route table matching the console "Routes" tab (schema 2.13.0, info panel
+redesign, user decision 2026-10-24: "values the console shows, we show
+too"): `routes` = one string per route, "<destination> <target> <state>
+<origin>" (console columns destination, target, status, route origin;
+"propagated" means origin `EnableVgwRoutePropagation`). The VPC local route
+(`local`) is included too. It gets no edge since there is no target node
+(same `route` edge rule as above), but the console always shows it on the
+first line. Leaving it out made `route_count` (3) and the screen line count
+(2) disagree, which reads as "a route is missing" (measured 2026-10-24).
+The target is the id AWS returns (for Cloud WAN, the last ARN segment: an
+ARN that carries an account id is not stored as screen material). Since
+per-route state lives here, the edge `blackhole` (OR over the target group)
+only feeds the line verdict, and the edge `blackhole_destinations` holds
+only the destinations actually dead on that line, so healthy routes to the
+same target are not painted as blackholes.
+`edge_association_gateway_ids` (console "Edge associations", gateway
+associations) and `propagating_vgw_ids` ("Route propagation", VGWs with
+propagation on) come from the same response.
 """
 
 from __future__ import annotations
@@ -31,6 +77,8 @@ SPEC = Spec("ec2", "describe_route_tables", "RouteTables", "ec2:DescribeRouteTab
 PREFIX_LIST_API = "ec2:DescribeManagedPrefixLists"
 PREFIX_ENTRIES_API = "ec2:GetManagedPrefixListEntries"
 _PL = "_PrefixLists"
+# Owner (`OwnerId`) of AWS managed prefix lists. Measured: all AWS managed
+# lists such as `com.amazonaws.<region>.s3` have owner "AWS".
 _AWS_OWNER = "AWS"
 
 
@@ -48,6 +96,15 @@ def enrich(client: Any, items: list[Fetched]) -> list[Fetched]:
 
     client: boto3 client for this service
     items: Fetched items from the listing API
+
+    Read the prefix lists the routes point to once per pair. Pairs that use
+    no list make no call.
+
+    Do not narrow with `PrefixListIds`: if even one unknown id is mixed in,
+    AWS rejects the whole call with `InvalidPrefixListID.NotFound`, so one
+    list whose sharing was cut would erase every name in that pair. Read all
+    lists this account can see and pick the ones in use (about 20 AWS
+    managed lists per region).
     """
     wanted = sorted({pl for it in items for pl in _pl_refs(it.payload)})
     if not wanted:
@@ -66,6 +123,8 @@ def enrich(client: Any, items: list[Fetched]) -> list[Fetched]:
     for pl in wanted:
         raw = seen.get(pl)
         if raw is None:
+            # A list this account cannot see. Do not invent a name; the
+            # screen shows the id as is.
             continue
         managed = str(raw.get("OwnerId") or "") == _AWS_OWNER
         entries: list[str] | None = None
@@ -103,6 +162,8 @@ def enrich(client: Any, items: list[Fetched]) -> list[Fetched]:
 
 
 def _prefix_attributes(pls: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    # The prefix list attribute set (sorted scalar arrays, contract
+    # `$defs/attributes`). No customer managed list means no entry keys.
     out: dict[str, Any] = {
         "prefix_lists": sorted(
             f"{pl} {'aws' if v['managed'] else 'customer'} {v['name']}".rstrip()
@@ -120,6 +181,9 @@ def _prefix_attributes(pls: dict[str, dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
+# Route target keys. The first one with a value wins. `GatewayId` holds
+# `local` (the VPC own CIDR) or `igw-` / `vpce-`, so it goes after the
+# specific keys.
 _ROUTE_TARGET_KEYS = (
     "TransitGatewayId",
     "NatGatewayId",
@@ -139,6 +203,13 @@ def _route_target(route: dict[str, Any]) -> str | None:
         value = route.get(key)
         if value and str(value) != "local":
             if key == "CoreNetworkArn":
+                # 2.11.0, ADR 0002 section 13-2: a Cloud WAN core network
+                # only comes as an ARN
+                # (`arn:aws:networkmanager::<account>:core-network/<id>`).
+                # The node native id is the last segment (`core-network-...`),
+                # so pass 3 must look up that segment to link the core
+                # network node. Left as the ARN it always ended up in
+                # `unresolved_refs`. If not found, the id stays there.
                 return str(value).rsplit("/", 1)[-1]
             return str(value)
     return None
@@ -157,6 +228,8 @@ def _destination(route: dict[str, Any]) -> str | None:
 
 
 def _route_line(route: dict[str, Any]) -> str:
+    # One route -> material for one console "Routes" table line (scalar).
+    # Empty cells are "-" so the space separated slots do not shift.
     target = _route_target(route) or (
         "local" if str(route.get("GatewayId") or "") == "local" else "-"
     )
@@ -197,6 +270,9 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
     for association in associations:
         subnet = association.get("SubnetId")
         if not subnet:
+            # The main association has no subnet; it is kept as
+            # attributes.main. Gateway associations (edge associations) are
+            # kept as an attribute (2.13.0).
             if association.get("GatewayId") and alive(
                 (association.get("AssociationState") or {}).get("State")
             ):
@@ -217,6 +293,7 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
             )
         )
 
+    # No line per destination: group by target (ADR 0002 section 4).
     grouped: dict[str, dict[str, Any]] = {}
     for route in routes:
         target = _route_target(route)
@@ -243,6 +320,7 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
                 {
                     "destinations": sorted(bucket["destinations"]),
                     "blackhole": bucket["blackhole"],
+                    # 2.13.0: only destinations that are actually dead on this line (healthy routes to the same target are not included)
                     "blackhole_destinations": sorted(bucket["dead"]),
                 },
             )
@@ -259,7 +337,15 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
             "main": any(a.get("Main") for a in associations),
             "association_count": len(associations),
             "route_count": len(routes),
+            # Quota units (ADR 0011 D3). `route_count` mixes families; the
+            # quotas are separate for IPv4 and IPv6 (500 each) and for
+            # propagated routes (100). Measured 2026-10-04: AWS/Usage
+            # `RoutesPerRouteTable` = non-propagated IPv4 + prefix lists
+            # (1 each, local included), 18/18 match. Whether propagated
+            # routes are excluded is unmeasured: the dev account has none.
             **_quota_routes(routes),
+            # Console "Routes" table (2.13.0, see module docstring). Local
+            # included, so the line count equals `route_count`.
             "routes": sorted(_route_line(r) for r in routes),
             "edge_association_gateway_ids": sorted(edge_gateways),
             "propagating_vgw_ids": sorted(
@@ -269,6 +355,8 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
                     if v.get("GatewayId")
                 }
             ),
+            # Prefix lists (2.10.0). No key means no list in use, or it
+            # could not be read (then this node is `partial`).
             **(_prefix_attributes(item[_PL]) if item.get(_PL) is not None else {}),
             **extra,
         },

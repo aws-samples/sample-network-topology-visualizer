@@ -2,8 +2,31 @@
 
 Choose a unique subnet matching the AZ; otherwise, narrow candidates by
 ENI ownership. Distinguish candidate subnet_group_subnet_ids from
-resolved
-subnet_ids. Multiple candidates do not establish multi-subnet placement.
+resolved subnet_ids. Multiple candidates do not establish multi-subnet
+placement.
+
+The response has no subnet. `describe_db_instances` gives only the AZ the
+instance lives in (`AvailabilityZone`) and the candidate subnets it may use
+(`DBSubnetGroup.Subnets`, usually one per AZ), not the subnet that actually
+holds its ENI. So the parent is chosen like this:
+
+1. If exactly one subnet in the subnet group has the AZ of the instance, that
+   subnet. RDS never places an ENI outside its subnet group, so this is a
+   deduction, not a guess.
+2. With two or more, narrow by ENI (`docs/canvas-principles.md` section
+   17.12, `join_enis` below). If that fails (zero, or the ENIs do not give a
+   single answer), no subnet is invented: VPC (`DBSubnetGroup.VpcId`), then
+   region.
+
+The candidate list goes to `subnet_group_subnet_ids`. Do not name it
+`subnet_ids`: the renderer adapter reads `subnet_ids` as the subnets this
+resource spans (EKS, ASG). Drawing candidates as a span would turn an instance
+living in one AZ into a band across six AZ cells.
+
+Status is not stored in the structure: `DBInstanceStatus` (available,
+backing-up, modifying, ...) changes all the time and would break invariant 2
+(it belongs to the ADR 0006 observation contract). Only configuration that
+decides placement and access paths is stored.
 """
 
 from __future__ import annotations
@@ -28,10 +51,13 @@ from .base import sorted_strs as _sorted
 
 SPEC = Spec("rds", "describe_db_instances", "DBInstances", "rds:DescribeDBInstances")
 ENI_API = "ec2:DescribeNetworkInterfaces"
+# Payload key through which the engine hands the ENI-narrowed subnet to the
+# builder. Starts with an underscore so it never mixes with AWS response keys.
 _ENI_SUBNET = "_EniSubnetId"
 
 
 def _in_az(item: dict[str, Any]) -> list[str]:
+    """Subnets of the subnet group in the AZ of the instance (sorted)."""
     az = item.get("AvailabilityZone")
     return sorted(
         {
@@ -46,6 +72,16 @@ def _in_az(item: dict[str, Any]) -> list[str]:
 def join_enis(
     client: Any, items: list[Fetched], failed: Reason | None
 ) -> list[Fetched]:
+    """Narrow by ENI only the DBs with two or more candidates in the same AZ.
+    The others are not even queried.
+
+    RDS ENIs carry no DB name (`Description = RDSNetworkInterface`, zero tags,
+    measured 2026-10-02). So the RDS ENI of a VPC and AZ can be attributed to a
+    DB only when that DB is the only one spanning that VPC and AZ. A standby
+    replica (`SecondaryAvailabilityZone`) can also place an ENI in that AZ, so
+    it is counted too. If ENIs sit in two or more candidate subnets (other ENIs
+    of the same requester, such as RDS Proxy), nothing is picked.
+    """
     need = [
         i
         for i, f in enumerate(items)
@@ -60,6 +96,8 @@ def join_enis(
         for i in need:
             out[i] = Fetched(out[i].payload, out[i].reasons + (reason,))
         return out
+    # (VPC, AZ) -> number of DBs spanning that spot. Count over the whole list
+    # (counting only the DBs to narrow would miss neighbour DBs).
     crowd: dict[tuple[str, str], int] = {}
     for f in items:
         vpc = (f.payload.get("DBSubnetGroup") or {}).get("VpcId")
@@ -90,10 +128,13 @@ def join_enis(
                 asked[(vpc, az)] = classify(exc, ENI_API)[1]
         got = asked[(vpc, az)]
         if isinstance(got, Reason):
+            # Only the narrowing failed; the node stays. Reporting it as
+            # partially unread tells the user that granting the permission
+            # would settle the cell.
             out[i] = Fetched(payload, out[i].reasons + (got,))
             continue
         if crowd.get((vpc, az), 0) != 1:
-            continue
+            continue  # a neighbour DB exists, so which ENI is whose is unknown
         candidates = set(_in_az(payload))
         hit = {str(e["SubnetId"]) for e in got if str(e.get("SubnetId")) in candidates}
         if len(hit) == 1:
@@ -102,6 +143,8 @@ def join_enis(
 
 
 def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
+    # The RDS API is account local and returns no OwnerId, so the queried
+    # account is the owner (same as ASG).
     owner = ctx.account_id
     native = item["DBInstanceIdentifier"]
     group = item.get("DBSubnetGroup") or {}
@@ -109,7 +152,7 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
     az = item.get("AvailabilityZone")
     in_az = _in_az(item)
     if az and len(in_az) > 1 and item.get(_ENI_SUBNET) in in_az:
-        in_az = [str(item[_ENI_SUBNET])]
+        in_az = [str(item[_ENI_SUBNET])]  # ENI narrowed it to one (`join_enis`)
     parents: list[str] = []
     parent_types: list[str] = []
     if az and len(in_az) == 1:
@@ -135,6 +178,8 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
             g.get("VpcSecurityGroupId") for g in item.get("VpcSecurityGroups") or []
         ),
     }
+    # Only when present: without Multi-AZ there is no secondary AZ, and without
+    # cluster membership there is no cluster.
     if item.get("SecondaryAvailabilityZone"):
         attributes["secondary_availability_zone"] = item["SecondaryAvailabilityZone"]
     if item.get("DBClusterIdentifier"):
@@ -161,6 +206,9 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
 
 
 def state(item: dict[str, Any]) -> str | None:
+    """State probe, state tier only (`Service.state`). Still never stored in
+    the structure attributes (see the module docstring).
+    """
     value = item.get("DBInstanceStatus")
     return str(value) if value else None
 

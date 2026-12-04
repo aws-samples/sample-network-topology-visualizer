@@ -29,6 +29,7 @@
 | **네트워크 다이어그램** | 계정 > 리전 > VPC > AZ > 서브넷 순으로 중첩해 그리고, Transit Gateway·피어링·VPN·Direct Connect 연결을 선으로 잇습니다. 같은 종류가 많으면 「<종류> ×N」 하나로 묶습니다 — 누르면 목록, 목록에서 하나를 누르면 그 리소스 정보. 1시간마다 자동 갱신 | 스택 A |
 | **다계정·다리전** | 소스 계정에 읽기 전용 역할만 두면 한 다이어그램에 모입니다. 모니터링 계정의 Transit Gateway 연결에서 소스 계정을 자동 발견하거나 직접 지정 | 스택 B |
 | **못 읽은 영역 표시** | 권한이 없어 읽지 못한 곳은 빈 그림으로 넘기지 않습니다. 화면 위 배너에 어느 계정·리전의 무엇을 못 읽었는지와 조치 방법을 함께 띄웁니다 | 기본 |
+| **언어·화면 색·시간대** | 화면 글자를 한국어와 영어로 바꾸고(**KO \| EN**), 어두운 화면과 밝은 화면을 고르며(내보내는 SVG·PNG 도 고른 색), 시각을 보는 사람의 시간대로 표시합니다 | 기본 |
 | **실시간 모니터링** (선택) | 리소스 상태를 기본 5분 간격으로 수집하고, CloudWatch 지표를 이용한 트래픽 모니터링을 선택적으로 활성화합니다 | 스택 A 파라미터 1개 |
 | **공유 링크** (선택) | AWS 계정이 없는 사람도 서명된 URL 하나로 다이어그램을 엽니다 | 스택 C |
 
@@ -48,11 +49,11 @@
 | **화면** | 리소스·연결의 정상/이상 상태와 이상 테두리 | 상태 표시와 관측 근거가 있는 구간의 초록 흐름 선·판정 등급 |
 | **예시** | EC2 정지, VPN 터널 DOWN, LB 대상 비정상 확인 | TGW attachment를 통해 전달된 트래픽과 패킷 드롭 확인 |
 
-현재 화면의 모드 선택에서는 리소스 상태 모니터링을 「구조 조회만」, 상태 및 트래픽 모니터링을 「지표까지」로 표시합니다.
+화면의 모드 선택에서는 리소스 상태 모니터링을 「구조 조회만」, 상태 및 트래픽 모니터링을 「지표까지」로 표시합니다(영어 화면에서는 "Configuration queries only" · "With metrics").
 
 ### 사용률 조회
 
-사용률(Utilization)은 리소스 사용량과 한도 대비 비율을 표시합니다. 리소스 상태 모니터링에서도 사용률을 활성화하면 CloudWatch 지표와 서비스 한도를 조회합니다. 사용률 수치는 모니터링의 상태·흐름 판정과 별도로 표시됩니다.
+사용률(Utilization)은 리소스 사용량과 한도 대비 비율을 표시합니다. 리소스 상태 모니터링에서도 사용률을 활성화하면 CloudWatch 지표와 서비스 한도를 조회합니다. 사용률 수치는 모니터링의 상태·흐름 판정과 별도로 표시됩니다. 1주·1달·3달 값은 나눠서 계산하며, 다 채워질 때까지 「계산 중」으로 보입니다. 처음 켠 뒤 보통 한 시간 안에 채워집니다. 사용률을 껐다가 24시간 안에 다시 켜면 이전 값이 계산한 지 얼마나 됐는지와 함께 바로 보입니다.
 
 ## 사전 요구사항
 
@@ -145,7 +146,7 @@ sample-network-topology-visualizer/
 | 항목 | 비용을 정하는 것 | 월 비용(대략) | 청구 계정 |
 |---|---|---|---|
 | CodeBuild 수집 (`BUILD_GENERAL1_SMALL`, 기본 1시간마다) | 빌드 분당 단가 × 회당 분 × 월 720회. 분당 $0.005(us-east-1·ap-northeast-2, 2026-09-11 AWS 가격표)에 보통 회당 2~5분이면 $0.005 × 2 × 720 = $7.20 ~ $0.005 × 5 × 720 = $18 | 약 $7 ~ $18 | 모니터링 계정 |
-| Lambda (실시간 모니터링을 켠 경우): 함수 2개 — 상태 관측(1,024MB, arm64)과 화면 서명(256MB, arm64). 각각 5분마다, 그리고 이벤트가 있을 때 실행 | 호출 수 × 실행 시간 × 메모리 | 실행 시간에 따름 | 모니터링 계정 |
+| Lambda (실시간 모니터링을 켠 경우): 함수 2개 — 상태 관측(2,048MB, arm64)과 화면 서명(256MB, arm64). 각각 5분마다, 그리고 이벤트가 있을 때 실행 | 호출 수 × 실행 시간 × 메모리 | 실행 시간에 따름 | 모니터링 계정 |
 | S3 저장과 요청 | 시간이 지나면 늘어납니다. 빌드마다 스냅샷이 쌓이고, 산출물 버킷은 이전 버전을 남깁니다(`index.html` 과 `unsigned/` 의 이전 버전만 1일 뒤 만료). `deploy.sh` 가 만든 패키지 버킷도 이전 버전을 남깁니다 | 이력이 쌓일수록 늘어남 | 모니터링 계정 |
 | CloudWatch Logs | 로그 그룹 3개(수집기·상태·서명), 기본 30일 보관(`LogRetentionDays`) | 수집·저장 GB 당 | 모니터링 계정 |
 | SQS 실패 대기열 (실시간 모니터링) | 실패한 상태 관측만 담깁니다. 보통 비어 있음 | 약 $0 | 모니터링 계정 |
@@ -162,7 +163,7 @@ sample-network-topology-visualizer/
 | `aws codebuild start-build --project-name nettopo-collector-collector --profile "$PROFILE" --region "$REGION"` | 수집 1회 실행 |
 | `aws codebuild batch-get-builds --ids <빌드 ID> --query "builds[0].buildStatus" --output text --profile "$PROFILE" --region "$REGION"` | 수집 상태 확인 (`SUCCEEDED` 면 끝) |
 | `aws s3 cp "s3://$ARTIFACT_BUCKET/index.html" out/index.html --profile "$PROFILE" --region "$REGION"` | 최신 다이어그램 내려받기 |
-| `./deploy.sh --profile "$PROFILE" --region "$REGION"` (처음 설치한 옵션 그대로) | 새 버전으로 올리기. 직접 할 때는 빠른 시작 1단계의 zip 만들기·`aws s3 cp` 와 2단계를 다시 실행(버킷 생성 두 명령은 건너뜀). 적지 않은 파라미터는 유지됨. 이번 버전은 소스 계정의 스택 B 도 갱신해야 함([새 버전으로 올리기](docs/install-guide.md#새-버전으로-올리기)) |
+| `./deploy.sh --profile "$PROFILE" --region "$REGION"` (처음 설치한 옵션 그대로) | 새 버전으로 올리기. 직접 할 때는 빠른 시작 1단계의 zip 만들기·`aws s3 cp` 와 2단계를 다시 실행(버킷 생성 두 명령은 건너뜀). 적지 않은 파라미터는 유지됨. 소스 계정의 스택 B 가 v1.0.0 이후 판이면 스택 B 는 갱신하지 않아도 됨([새 버전으로 올리기](docs/install-guide.md#새-버전으로-올리기)) |
 | `./deploy.sh --profile "$PROFILE" --region "$REGION" --collect` | 수집 1회 + `out/index.html` 내려받기(끝날 때까지 기다림) |
 | `infra/issue-viewer-link.sh --stack nettopo-viewer --key out/viewer-k1.pem --days 30 --profile "$PROFILE" --region "$REGION"` | 보는 링크 발급 (스택 C) |
 | `aws cloudformation delete-stack --stack-name nettopo-collector --profile "$PROFILE" --region "$REGION"` | 스택 A 삭제. 아티팩트 버킷은 남으므로 [삭제 절](docs/install-guide.md#삭제) 순서로 |
@@ -171,7 +172,7 @@ sample-network-topology-visualizer/
 
 보안 문제 신고 방법과 보안 설계 요약은 [SECURITY.md](SECURITY.md) 에 있습니다.
 
-다이어그램 HTML 에는 계정 ID, CIDR 블록, 공인 IP 주소, 리소스 태그가 들어 있습니다. 공개 S3 버킷·공개 저장소·공개 웹 페이지처럼 누구나 볼 수 있는 곳에 두지 마세요. 공유할 때는 [배포 가이드](docs/install-guide.md) 의 서명 링크만 쓰세요.
+수집 범위 밖 계정의 계정 ID 는 앞 4자리와 뒤 4자리만 보이고, 오류 문구의 사람 이름(IAM 역할 세션 이름)은 지워집니다. 그래도 다이어그램 HTML 에는 계정 ID, CIDR 블록, 공인 IP 주소, 리소스 태그가 들어 있습니다. 공개 S3 버킷·공개 저장소·공개 웹 페이지처럼 누구나 볼 수 있는 곳에 두지 마세요. 공유할 때는 [배포 가이드](docs/install-guide.md) 의 서명 링크만 쓰세요.
 
 선택 보강(기본 꺼짐): 소스 계정 역할에 외부 ID 와 AWS Organizations 조건을 걸 수 있고, 버킷 CORS 와 CloudFront 읽기 권한을 스택 C 배포 하나로 좁힐 수 있습니다. [선택 보강](docs/install-guide.md#선택-보강) 을 보세요.
 

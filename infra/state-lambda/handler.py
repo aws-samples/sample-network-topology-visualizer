@@ -1,28 +1,39 @@
-"""State tier entry point: a thin Lambda handler invoked by EventBridge.
+"""State tier entry point: a thin Lambda handler invoked by EventBridge (ADR 0004 D2-1, five conditions).
 
-Two things invoke it: the 5-minute schedule, and an S3 event (the page writing
-the control key, or the structure tier publishing a new structure pointer).
+Two things invoke it: the 5-minute schedule, and an S3 event: the page writing
+the control key ("wake on press", 2026-10-06) or the structure tier publishing a
+new structure pointer ("follow the structure", QA B P3, user decision 2026-10-14).
 
-The handler does only four things:
+The handler does only four things (plus returning memory at the end of every
+call; see "Memory of a warm container" at the end of the file):
 
-1. Verify the bundle: confirm the boto3 and botocore we packaged are the ones
-   that were actually imported.
-2. Build a time-versioned key from the EventBridge event's `time`, not from the
-   wall clock at execution.
-3. Run the observation by calling `nettopo observe` on local files only; the
-   engine knows nothing about S3.
-4. Upload the result with `put_object`. Archive keys are never overwritten.
+1. Verify the bundle (condition 1): confirm the boto3 and botocore we packaged are
+   the ones that were actually imported.
+2. Build a time-versioned key (condition 2) from the EventBridge event's `time`,
+   not from the wall clock at execution.
+3. Run the observation by calling `nettopo observe` on local files only
+   (condition 4: the engine knows nothing about S3).
+4. Upload the result with `put_object`. Archive keys are never overwritten
+   (ADR 0004 D1).
 
 No observation logic lives here. Keeping `s3` and `put_object` out of
-`engine/src/` is what makes the engine testable as a read-only component; once
-that boundary leaks, the read-only guarantee has to be verified outside the
-engine as well.
+`engine/src/` (zero occurrences) is the purpose of condition 4; once that
+boundary leaks, the check surface of the read-only engine (invariant 1) spills
+outside the engine.
 
 Failures are never turned into quiet successes. A mismatched bundle, an event
 without `time`, or a non-zero exit from the observation raises, which sends the
 invocation to the DLQ after the two automatic retries. Uploading a half-built
-observation document would be worse: the page renders whatever it finds as the
-current state.
+observation document, one that does not say what is missing, would be worse: the
+page renders whatever it finds as the current state (invariant 4).
+A document cut short by the time safety net (ADR 0011 D12, ADR 0006 O14 "partial
+publish", plan §7) is not that half-built document: the engine finished it with
+rc 0 inside the contract, and every missing part carries a reason (window
+`unread`, layer 1 and layer 2 `coverage` with `error` plus
+`timeout`/`nettopo:deadline`), so it is uploaded. A cycle that could not publish
+at all (the backstop fired outside the engine, or the steps before the engine
+used up the time) does not return normally; it ends with `CycleNotPublished`
+(error metric, DLQ).
 """
 
 from __future__ import annotations
@@ -30,7 +41,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import resource
 import shutil
+import signal
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -57,6 +73,18 @@ STRUCTURE_PREVIOUS_KEY = "structure-previous.json"
 # What the page polls is the previous observation document itself, which is why
 # the history input (`--previous`) reads the same key.
 STATE_LATEST_KEY = "state-latest.json"
+# Utilization carry-over copy (ADR 0011 D13, 2026-12-02): the bytes, unchanged, of
+# the last observation document that carried usage. A document from a cycle with
+# utilization off carries no usage (engine `observe.build_observation`), so on the
+# first cycle after re-enabling it, 1 week, 1 month and 3 months all showed
+# "calculating" as if utilization had just been turned on for the first time.
+# Written only on an on -> off cycle and read only on the first off -> on cycle
+# (`utilization_carry`; zero requests otherwise).
+# The page never reads this key (the only read the signing function signs is
+# `state-latest.json`), so stale values cannot reach the page while it is off.
+# It is not in the key list of the wake rule (`StateWakeRule`), so writing it does
+# not wake this function.
+UTILIZATION_LATEST_KEY = "state-utilization-latest.json"
 STATE_PREFIX = "snapshots/state"
 # Archive keys written by the structure tier
 # (`snapshots/structure/YYYY/MM/DD/HHMMZ/topology.json`). We search here only
@@ -115,6 +143,184 @@ class ObserveError(RuntimeError):
 class MissingInputError(RuntimeError):
     """The observation input (a structure snapshot) is missing: the structure
     tier has never completed successfully."""
+
+
+class CycleNotPublished(RuntimeError):
+    """This cycle could not be published: the backstop fired outside the engine,
+    or the steps before the engine used up the time (plan §7.2, §7.3).
+
+    It does not return normally: returning would erase the failure from the Lambda
+    error metric and the DLQ (see "Failures are never turned into quiet successes"
+    in the module docstring; independent review). The async retry is discarded once
+    it outlives the 240-second event age and goes to the DLQ
+    (`infra/stack-a-collector.yaml` EventInvokeConfig), so the same cycle is never
+    rerun only to be cut short again. The previous document stays on the page, and
+    if this goes on past 15 minutes the page's "stalled" verdict says so.
+    """
+
+
+# ── Time safety net (plan §7.1-§7.4, ADR 0011 D12) ─────────────────────────────────
+# Handler reserve: two publish writes (a 5 MB size-S document) + logs + slack.
+# Engine deadline = Lambda remaining time minus this value.
+HANDLER_RESERVE_S = 20.0
+# If the steps before the engine (S3 downloads, archive structure search) take
+# abnormally long and leave the engine less than this, it does not run: a log line
+# plus `CycleNotPublished`.
+# This is not about a "retry that woke up late": a retry is a new invocation, so
+# the remaining time always starts from the timeout (plan §18.1 #5).
+MIN_ENGINE_S = 30.0
+# Backstop (last resort; the primary mechanism is the engine's cooperative checks)
+# = remaining time minus this value. It fires only if the engine has still not
+# finished 10 seconds past its own reserve.
+BACKSTOP_RESERVE_S = 12.0
+# Prefix of the one-line log (the measurement tool reads only this line, plan §7.4).
+# It carries no account IDs, ARNs or resource IDs (only counts, seconds and names).
+CYCLE_TAG = "NETTOPO_CYCLE"
+# Whether this is the container's first invocation (`max_rss_life_mb` is the
+# lifetime maximum of the process; a warm container inherits the previous
+# invocation's maximum).
+_COLD = [True]
+
+
+def _remaining_s(context: Any) -> float | None:
+    get = getattr(context, "get_remaining_time_in_millis", None)
+    return None if get is None else get() / 1000.0
+
+
+def engine_deadline(context: Any) -> float | None:
+    """Engine deadline (seconds) = Lambda remaining time minus the handler reserve.
+    Without a `context` (local runs, tests) there is no deadline, as before
+    (determinism)."""
+    remaining = _remaining_s(context)
+    return None if remaining is None else remaining - HANDLER_RESERVE_S
+
+
+def install_args(env: dict[str, str] | Any) -> list[str]:
+    """The two install facts (template parameter -> environment variable -> CLI,
+    ADR 0011 D8, plan §4 `Install`): inputs to the usage budget.
+
+    Note: when absent (older template) nothing is passed and the engine runs on
+    its defaults (240, 2048 = the template defaults). These are not coefficients
+    (the coefficients are engine constants).
+    """
+    out: list[str] = []
+    timeout = str(env.get("STATE_TIMEOUT_SECONDS", "") or "")
+    memory = str(env.get("STATE_MEMORY_MB", "") or "")
+    if timeout:
+        out += ["--install-timeout-seconds", timeout]
+    if memory:
+        out += ["--install-memory-mb", memory]
+    return out
+
+
+@contextmanager
+def backstop(seconds: float | None) -> Iterator[bool]:
+    """Backstop: after `seconds`, wake a call blocked on the main thread with
+    `DeadlineReached` (plan §7.2). It is always disarmed on exit (`finally`): if it
+    fired during publishing, the two keys (archive key and pointer) would end up
+    out of step. Off the main thread (`ValueError`) it is not armed, only logged,
+    and the engine's cooperative checks are all that remain (H5; to be confirmed on
+    real Lambda that the Python runtime calls the handler on the main thread)."""
+    if seconds is None:
+        yield False
+        return
+    from nettopo.deadline import DeadlineReached
+
+    def _ring(_signum: int, _frame: Any) -> None:
+        raise DeadlineReached("백스톱 — 엔진 예비까지 넘겼다")
+
+    try:
+        previous = signal.signal(signal.SIGALRM, _ring)
+    except ValueError as exc:
+        print(f"백스톱을 걸 수 없다({exc}) — 엔진의 협력 검사만으로 돈다")
+        yield False
+        return
+    try:
+        signal.setitimer(signal.ITIMER_REAL, max(seconds, 0.001))
+        yield True
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def _int_or_none(raw: str | None) -> int | None:
+    return int(raw) if raw and raw.isdigit() else None
+
+
+def _max_rss_mb() -> float:
+    used = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # Linux (Lambda) reports KB, macOS (local tests) reports bytes
+    return round(used / (1024 * 1024) if sys.platform == "darwin" else used / 1024, 1)
+
+
+def _read_stats(path: Path) -> dict[str, Any]:
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def cycle_line(
+    *,
+    stamp: str,
+    trigger: str,
+    layers: dict[str, bool],
+    install: dict[str, Any],
+    cold: bool,
+    started: float | None,
+    context: Any,
+    stats: dict[str, Any],
+    result: str,
+    size: int | None = None,
+    carry: str | None = None,
+) -> str:
+    """One `NETTOPO_CYCLE {...}` line (plan §7.4). Without engine stats
+    (`--stats-out`; the engine ended before writing them) it carries only what is
+    known. It is always exactly one line.
+
+    `carry` = what was done with the utilization carry-over copy
+    (`utilization_carry`, ADR 0011 D13); normally `None`."""
+    left = _remaining_s(context)
+    line: dict[str, Any] = {
+        "stamp": stamp,
+        "trigger": trigger,
+        "layers": layers,
+        "level": stats.get("level"),
+        "round_cycles": stats.get("round_cycles"),
+        "planned_s": stats.get("planned_s"),
+        "budget_s": stats.get("budget_s"),
+        "monitor_est_s": stats.get("monitor_est_s"),
+        "points": stats.get("points"),
+        "calls": stats.get("calls"),
+        "long_new": stats.get("long_new"),
+        "long_total": stats.get("long_total"),
+        "pending": stats.get("pending"),
+        "over_budget": stats.get("over_budget"),
+        "timed_out": stats.get("timed_out"),
+        "quota_read": stats.get("quota_read"),
+        "quota_pending": stats.get("quota_pending"),
+        "cut": stats.get("cut"),
+        "phase_s": stats.get("phase_s"),
+        "util_cpu_s": stats.get("util_cpu_s"),
+        "duration_s": None
+        if started is None or left is None
+        else round(started - left, 1),
+        "left_s": None if left is None else round(left, 1),
+        **_memory_fields(),
+        "cold": cold,
+        "install": install,
+        "refresh_unread": stats.get("refresh_unread"),
+        "quota_failed": stats.get("quota_failed"),
+        "quota_cut": stats.get("quota_cut"),
+        "units": stats.get("units"),
+        "units_done": stats.get("units_done"),
+        "failure": stats.get("failure"),
+        "carry": carry,
+        "bytes": size,
+        "result": result,
+    }
+    return f"{CYCLE_TAG} " + json.dumps(line, ensure_ascii=False, separators=(",", ":"))
 
 
 def verify_bundle(
@@ -535,6 +741,132 @@ def _put(s3: Any, bucket: str, key: str, body: bytes) -> None:
     )
 
 
+def has_utilization(doc: Any) -> bool:
+    """Whether the observation document carries usage. The engine sets
+    `layers.utilization = true` only on documents with utilization on (documents
+    with it off have no such key).
+
+    Same rule as the engine's `nettopo.utilization.has_utilization` (a test pins
+    the two together); the handler does not import the engine before running it.
+    """
+    layers = doc.get("layers") if isinstance(doc, dict) else None
+    return isinstance(layers, dict) and layers.get("utilization") is True
+
+
+def usage_failed(doc: Any) -> bool:
+    """Whether the document ended with a failed usage stage
+    (`utilization_plan.level = failed`, ADR 0011 D13-2). Such a document does not
+    carry the long windows of the rate measurement.
+
+    Same rule as the engine's `nettopo.utilization.usage_failed` (a test pins the
+    two together).
+    """
+    plan = doc.get("utilization_plan") if isinstance(doc, dict) else None
+    return isinstance(plan, dict) and plan.get("level") == "failed"
+
+
+def keep_before_failure(
+    s3: Any,
+    bucket: str,
+    *,
+    utilization: bool,
+    stats: dict[str, Any],
+    previous_doc: Any,
+    previous_path: Path,
+) -> str | None:
+    """Usage-stage failure cycle (ADR 0011 D13-2). When the engine ended with
+    `level = failed` and the previous document is a good usage document, write its
+    bytes to the copy key before publishing overwrites it. A failed document does
+    not carry the long windows of the rate measurement; once it overwrites
+    `state-latest.json`, the next cycle has nothing to carry over.
+
+    Runs after the engine, inside the handler reserve (one PUT, only on a failure
+    cycle). Skipped if the previous document already failed (the copy keeps the
+    last good document). A failure here does not kill the cycle.
+    """
+    if not utilization or stats.get("level") != "failed":
+        return None
+    if not has_utilization(previous_doc) or usage_failed(previous_doc):
+        return None
+    try:
+        _put(s3, bucket, UTILIZATION_LATEST_KEY, previous_path.read_bytes())
+    except botocore.exceptions.ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code", "?")
+        print(
+            f"사용량 이어받기 사본을 못 썼다({code}) — 결함 다음 주기는 1주·1달·3달이 처음부터 찬다"
+        )
+        return "keep_failed"
+    print(
+        "사용량 단계 결함 주기 — 마지막 좋은 사용량 문서를 남겼다(다음 주기가 긴 칸을 이어받는다)"
+    )
+    return "kept"
+
+
+def utilization_carry(
+    s3: Any,
+    bucket: str,
+    *,
+    utilization: bool,
+    previous_doc: Any,
+    previous_path: Path,
+    dest: Path,
+) -> tuple[list[str], str | None]:
+    """Utilization carry-over (ADR 0011 D13). Returns `(extra engine args, carry
+    for the log line)`. In the usual cases (on -> on, off -> off) it makes zero
+    requests and returns `([], None)`.
+
+    - **on -> off** (utilization off this cycle, previous document carried usage):
+      write those bytes unchanged to the copy key; once this cycle's document
+      overwrites `state-latest.json`, the long-window carry-over material is gone.
+      Written before the engine (the deadline is measured after this, so it does
+      not eat the handler reserve). If the cycle fails to publish, the previous
+      document is unchanged and the next cycle just writes the same bytes again.
+    - **first off -> on cycle** (utilization on this cycle, previous document has
+      no usage or there is no previous document): download the copy and pass it as
+      `--utilization-previous`; the engine carries the long windows and limits over
+      from it (long windows older than 24 hours are dropped by the engine; the
+      history input stays `--previous`).
+    - Only a good usage document becomes the copy (D13-2). A document with a failed
+      usage stage (`level = failed`) has no long windows, so it does not overwrite
+      the copy, and an on cycle whose previous document failed (failure continuing,
+      or the first recovered cycle) is passed the copy. Keeping the good previous
+      document on a failure cycle is done after the engine by
+      `keep_before_failure`.
+    - A failure to write or read the copy (older template without permission on
+      this key, throttling) does not kill the cycle (optional input, invariant 4):
+      one log line plus `carry`, and the cycle runs as before (after re-enabling,
+      1 week, 1 month and 3 months fill from scratch).
+    """
+    good = has_utilization(previous_doc) and not usage_failed(previous_doc)
+    if not utilization:
+        if not good:
+            return [], None
+        try:
+            _put(s3, bucket, UTILIZATION_LATEST_KEY, previous_path.read_bytes())
+        except botocore.exceptions.ClientError as exc:
+            code = exc.response.get("Error", {}).get("Code", "?")
+            print(
+                f"사용량 이어받기 사본을 못 썼다({code}) — 다시 켜면 1주·1달·3달이 처음부터 찬다"
+            )
+            return [], "keep_failed"
+        print(
+            "사용량을 끈 주기 — 사용량을 실은 마지막 문서를 남겼다(다시 켜면 긴 칸을 이어받는다)"
+        )
+        return [], "kept"
+    if good:
+        return [], None
+    try:
+        found = _download(s3, bucket, UTILIZATION_LATEST_KEY, dest)
+    except botocore.exceptions.ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code", "?")
+        print(f"사용량 이어받기 사본을 못 읽었다({code}) — 1주·1달·3달이 처음부터 찬다")
+        return [], "read_failed"
+    if not found:
+        return [], "absent"
+    print("사용량을 다시 켠 첫 주기 — 사용량을 실은 마지막 문서에서 긴 칸을 이어받는다")
+    return ["--utilization-previous", str(dest)], "used"
+
+
 def _observe(argv: list[str]) -> int:
     # Called in-process rather than through `subprocess`. A shell would add one
     # more layer of argument quoting rules, which has already bitten us in the
@@ -544,7 +876,11 @@ def _observe(argv: list[str]) -> int:
     return nettopo_main(argv)
 
 
-def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
+def _handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
+    # Remaining time when the handler starts (the log line's `duration_s` = start
+    # minus end; the handler does not read the clock separately)
+    started = _remaining_s(context)
+    cold, _COLD[0] = _COLD[0], False
     verify_bundle(
         package_root=PACKAGE_ROOT,
         recorded=json.loads(BUNDLED_VERSIONS.read_text())
@@ -646,10 +982,12 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
             if flow_logs:
                 argv.append("--flow-logs")
         if decision.utilization:
-            # Utilization is enabled separately from the metric layer; the engine
-            # accepts it on its own. Long-window values and the hourly carry-over
-            # of service quotas are read from `--previous` below. A stack without
-            # the quota-read permission keeps running against default limits.
+            # Utilization (#27, ADR 0011) is enabled separately from the metric
+            # layer (observation schema 1.5.0: the engine accepts it without layer 2).
+            # Long-window values and the carry-over of service quotas are read from
+            # `--previous` below (the previous observation document, or
+            # `--utilization-previous` when it has no usage, D13). An older stack
+            # without the quota-read permission keeps running against default limits.
             argv.append("--utilization")
         previous_topology = workdir / "previous-topology.json"
         if _download_optional(s3, bucket, STRUCTURE_PREVIOUS_KEY, previous_topology):
@@ -659,6 +997,7 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
             # new structure was collected in between.
             argv += ["--previous-topology", str(previous_topology)]
         previous = workdir / "previous.json"
+        prev_doc: Any = None
         if _download(s3, bucket, STATE_LATEST_KEY, previous):
             # History takes exactly one input: the previous observation document.
             # Without it this observation becomes the baseline, which is not an
@@ -676,10 +1015,100 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
                 archived = workdir / "archived-topology.json"
                 if _archived_structure(s3, bucket, prev_doc, archived):
                     argv += ["--previous-topology", str(archived)]
-        code = _observe(argv)
+        # Utilization carry-over (ADR 0011 D13): on an on -> off cycle keep the last
+        # document that carried usage; on the first off -> on cycle pass it on.
+        # This runs before the engine and before the deadline is measured
+        # (`engine_deadline` below measures the time left after this download).
+        extra, carry = utilization_carry(
+            s3,
+            bucket,
+            utilization=decision.utilization,
+            previous_doc=prev_doc,
+            previous_path=previous,
+            dest=workdir / "utilization-previous.json",
+        )
+        argv += extra
+        # The two install facts (template -> environment variable -> CLI, H10).
+        # Absent (older template) means nothing is passed (engine defaults = the
+        # template defaults).
+        argv += install_args(os.environ)
+        stats_path = workdir / "stats.json"
+        argv += ["--stats-out", str(stats_path)]
+        line = {
+            "stamp": stamp,
+            "trigger": trigger,
+            "layers": {
+                "metric": decision.layer2,
+                "flow_log": decision.layer2 and flow_logs,
+                "utilization": decision.utilization,
+            },
+            "install": {
+                "timeout_s": _int_or_none(os.environ.get("STATE_TIMEOUT_SECONDS")),
+                "memory_mb": _int_or_none(os.environ.get("STATE_MEMORY_MB")),
+            },
+            "cold": cold,
+            "started": started,
+            "context": context,
+            "carry": carry,
+        }
+        # Time safety net (plan §7.1): deadline = remaining time minus the handler
+        # reserve, measured after the S3 downloads, right before the engine
+        deadline = engine_deadline(context)
+        if deadline is not None and deadline < MIN_ENGINE_S:
+            print(cycle_line(**line, stats={}, result="skipped_low_time"))
+            raise CycleNotPublished(
+                f"engine budget {deadline:.1f} s is under {MIN_ENGINE_S:.0f} s (the steps before the engine used up the time) — "
+                f"not run, not published / 엔진 몫이 {deadline:.1f}초 — {MIN_ENGINE_S:.0f}초 미만이라 돌지 않는다(엔진 앞 단계가 시간을 다 썼다) · 올리지 않는다"
+            )
+        if deadline is not None:
+            argv += ["--deadline-seconds", f"{deadline:.1f}"]
+        remaining = _remaining_s(context)
+        from nettopo.deadline import DeadlineReached
+
+        try:
+            with backstop(
+                None if remaining is None else remaining - BACKSTOP_RESERVE_S
+            ):
+                code = _observe(argv)
+        except DeadlineReached as exc:
+            # The backstop fired outside the engine (layer 1 thread pool, between
+            # stages): the engine did not finish (even if a file exists, it is not
+            # a finished document). Nothing is uploaded.
+            print(cycle_line(**line, stats=_read_stats(stats_path), result="backstop"))
+            raise CycleNotPublished(
+                "backstop fired outside the engine — this cycle is not published / 백스톱이 엔진 밖으로 나왔다 — 이 주기는 게시하지 않는다"
+            ) from exc
+        except Exception:
+            # The engine ended with an exception (a defect): still leave one line (the measuring tool counts that cycle) and re-raise (error metric, DLQ)
+            print(
+                cycle_line(
+                    **line, stats=_read_stats(stats_path), result="engine_failed"
+                )
+            )
+            raise
         if code != 0:
+            print(
+                cycle_line(
+                    **line, stats=_read_stats(stats_path), result="engine_failed"
+                )
+            )
             raise ObserveError(f"nettopo observe 가 {code} 로 끝났다 — 올리지 않는다")
         body = out.read_bytes()
+        stats = _read_stats(stats_path)
+        # Usage-stage failure cycle (ADR 0011 D13-2): before publishing overwrites
+        # it, keep the good previous document as the copy (before the work folder
+        # is removed; only on a failure cycle)
+        line["carry"] = (
+            keep_before_failure(
+                s3,
+                bucket,
+                utilization=decision.utilization,
+                stats=stats,
+                previous_doc=prev_doc,
+                previous_path=previous,
+            )
+            or line["carry"]
+        )
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 
@@ -688,6 +1117,7 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
     # The pointer the page polls. Byte-for-byte the same as the archive key, so
     # it doubles as the history input (`--previous`).
     _put(s3, bucket, STATE_LATEST_KEY, body)
+    print(cycle_line(**line, stats=stats, result=written, size=len(body)))
     print(
         f"관측 {len(body)}바이트 · 키 {key} · {written} · 2층 {'on' if decision.layer2 else 'off'}"
         f" · 흐름 로그 {'on' if decision.layer2 and flow_logs else 'off'}"
@@ -705,3 +1135,239 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
         "result": written,
         "bytes": len(body),
     }
+
+
+# ── Memory of a warm container (measured 2026-12-02) ────────────────────────────────
+# The engine runs inside this process (`_observe`, not a subprocess), so the next
+# invocation starts with the allocator still holding memory the previous one used
+# and released. Measured (recorded replay, Lambda Python 3.12 image, cycles run
+# back to back in one process): resident memory at the end of each invocation grew
+# every cycle, and the growth was not live objects. glibc in-use
+# (`mallinfo2().uordblks`) and pymalloc in-use blocks stayed flat; only the memory
+# glibc holds while free (`fordblks`) and empty slots in pymalloc arenas piled up
+# (fragmentation). This matches real Lambda (size L, 1024 MB), where
+# `max_rss_life_mb` kept climbing from 579 to 784 MB over 15 cycles.
+# So at the end of every invocation we (1) collect the cyclic garbage the call
+# left behind (botocore sessions and clients; reference cycles that only a full
+# generational GC collection reclaims) and (2) return the free memory glibc holds
+# to the OS (`malloc_trim(0)`: every arena, including free regions in the middle
+# of the heap).
+# This never touches the output bytes; the next invocation just starts from a
+# clean heap. If releasing fails, the cycle's result is unchanged (one log line).
+# Outside Linux glibc (local Mac, tests) there is no `malloc_trim`; only
+# `gc.collect` runs.
+# A pymalloc arena (1 MiB) cannot be returned while any live block remains, so
+# that share stays (replay S: about 240 MiB of arenas holding 35 MB in use). It
+# did not grow over 40 cycles, though: what remains after the fix is a floor that
+# does not rise.
+
+# Resident memory when this invocation starts = what a warm container carried over
+# from the previous invocation (the one-line log's `rss_start_mb`; on the first
+# invocation, only the runtime's share)
+_CARRIED_MB: list[float | None] = [None]
+
+
+def _rss_now_mb() -> float | None:
+    """Resident memory right now (MB). Unlike `max_rss_life_mb` (lifetime maximum,
+    never goes down) it drops by what was released. Linux only (`/proc`)."""
+    try:
+        with open("/proc/self/statm", encoding="ascii") as f:
+            pages = int(f.read().split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+    return round(pages * os.sysconf("SC_PAGE_SIZE") / (1024 * 1024), 1)
+
+
+# ── Low memory headroom warning (user approval 2026-12-02; the measured value was
+#    corrected 2026-12-04): if the cycle's peak is 85% or more of the installed
+#    memory (`STATE_MEMORY_MB` = stack parameter `StateMemoryMb`), print one extra
+#    line. Below that nothing extra is printed. The one-line log always carries
+#    `mem_warn` (true/false).
+# The peak is `mem_used_mb`, a value that tracks Lambda REPORT's `Max Memory Used`
+# (`vm_memory_used_mb` below), not `max_rss_life_mb` (this process's share).
+#   Why it was changed (2026-12-04, real Lambda, size L about 4,000 resources,
+#   1024 MB, 4 hours and 42 cycles): REPORT peaked at 956 MB (93.4%) while
+#   `max_rss_life_mb` peaked at 776 MB (75.8%). That is about 180 MB lower, so the
+#   warning never fired once, 70 MB short of the limit. Lambda is a micro VM and
+#   REPORT counts the whole sandbox (runtime, extensions and the kernel's share), so
+#   process resident memory warns too late. On 2026-12-01 it was off in the same
+#   direction too, 784 vs 885.
+# Sources (the first one that can be read; the one-line log's `mem_src` says which
+# was used):
+#   1. `meminfo`: MemTotal - MemAvailable from `/proc/meminfo` (what the whole VM
+#      uses, excluding reclaimable page cache), read once at the end of the cycle,
+#      plus how far this process has dropped from its peak (`max_rss_life_mb` minus
+#      current resident memory) = "the VM's share when this process was at its
+#      peak". There is no sampling thread.
+#   2. `cgroup`: if 1 is unavailable, the cgroup's kernel peak (`memory.peak` in v2,
+#      `memory.max_usage_in_bytes` in v1). Whether Lambda has it needs checking: if
+#      present it is always carried in the one-line log's `mem_cg_peak_mb` so it can
+#      be compared with REPORT on real Lambda (when 1 is available it is not used for
+#      the warning, because page cache is mixed in).
+#   3. `rss+180`: if neither can be read (a local Mac, no `/proc`),
+#      `max_rss_life_mb` + 180 MB (the difference measured above, the largest gap
+#      measured so far).
+# It keeps the container's lifetime maximum (`_MEM_USED_LIFE_MB`, the same sense as
+# `max_rss_life_mb`). How well 1 matches REPORT has to be checked on real Lambda by
+# comparing `mem_used_mb` with REPORT (`mem_total_mb`, the MemTotal the VM sees, is
+# carried too).
+# Limit: it is a lifetime maximum, so once a warm container crosses the line it
+#    warns every cycle. That container did get close to the limit, and a new (cold)
+#    container starts counting again.
+MEM_WARN_PCT = 85
+MEMINFO_PATH = "/proc/meminfo"
+CGROUP_PEAK_PATHS = (
+    "/sys/fs/cgroup/memory.peak",  # cgroup v2
+    "/sys/fs/cgroup/memory/memory.max_usage_in_bytes",  # cgroup v1
+)
+# Fallback margin for source 3 (MB): from the 2026-12-04 real Lambda measurement,
+# REPORT 956 - `max_rss_life_mb` 776 = 180 (on 2026-12-01 it was 885 - 784 = 101)
+RSS_MARGIN_MB = 180
+# Lifetime maximum of `mem_used_mb` in this container (a cold start begins again at 0)
+_MEM_USED_LIFE_MB: list[float] = [0.0]
+# Warning sentence decided by this invocation's one-line log (`None` if none). The
+# entry point prints it once at the end of the cycle (same verdict as the one-line
+# log's `mem_warn`)
+_MEM_WARNING: list[str | None] = [None]
+
+
+def read_meminfo_mb(path: str = MEMINFO_PATH) -> tuple[float, float] | None:
+    """`/proc/meminfo` to (used share = MemTotal - MemAvailable, MemTotal) in MB.
+    `None` if it cannot be read or either of the two lines is missing."""
+    try:
+        with open(path, encoding="ascii") as f:
+            text = f.read()
+    except (OSError, ValueError):
+        return None
+    kb: dict[str, int] = {}
+    for line in text.splitlines():
+        name, _, rest = line.partition(":")
+        parts = rest.split()
+        if name in ("MemTotal", "MemAvailable") and parts and parts[0].isdigit():
+            kb[name] = int(parts[0])
+    if "MemTotal" not in kb or "MemAvailable" not in kb or kb["MemTotal"] <= 0:
+        return None
+    used = max(0, kb["MemTotal"] - kb["MemAvailable"])
+    return round(used / 1024, 1), round(kb["MemTotal"] / 1024, 1)
+
+
+def read_cgroup_peak_mb(paths: tuple[str, ...] = CGROUP_PEAK_PATHS) -> float | None:
+    """The cgroup's kernel peak (one line of bytes) in MB, from the first file that
+    can be read. `None` if there is none."""
+    for path in paths:
+        try:
+            with open(path, encoding="ascii") as f:
+                raw = f.read().strip()
+        except (OSError, ValueError):
+            continue
+        if raw.isdigit() and int(raw) > 0:
+            return round(int(raw) / (1024 * 1024), 1)
+    return None
+
+
+def vm_memory_used_mb(
+    rss_peak_mb: float,
+    rss_now_mb: float | None,
+    meminfo: tuple[float, float] | None,
+    cgroup_peak_mb: float | None,
+) -> tuple[float, str]:
+    """This cycle's value that tracks REPORT's `Max Memory Used`, and its source
+    (`meminfo`, `cgroup` or `rss+180`): sources 1, 2 and 3 in the header above."""
+    if meminfo is not None:
+        gap = 0.0 if rss_now_mb is None else max(0.0, rss_peak_mb - rss_now_mb)
+        return round(meminfo[0] + gap, 1), "meminfo"
+    if cgroup_peak_mb is not None:
+        return cgroup_peak_mb, "cgroup"
+    return round(rss_peak_mb + RSS_MARGIN_MB, 1), f"rss+{RSS_MARGIN_MB}"
+
+
+def memory_warning(used_mb: float, limit_mb: int | None) -> str | None:
+    """A warning sentence if the peak is `MEM_WARN_PCT`% of the limit or more, else
+    `None`. An unknown limit (older template, not a number, 0) gives `None`; it
+    never raises."""
+    if not limit_mb or limit_mb <= 0:
+        return None
+    if used_mb * 100 < MEM_WARN_PCT * limit_mb:
+        return None
+    pct = int(used_mb * 100 // limit_mb)
+    return (
+        f"Low memory headroom — used {used_mb:.0f} MB of {limit_mb} MB ({pct}%) · consider raising StateMemoryMb"
+        f" / 메모리 여유 부족 — 사용 {used_mb:.0f} MB / 한도 {limit_mb} MB({pct}%) · StateMemoryMb 증설 검토"
+    )
+
+
+def _memory_fields() -> dict[str, Any]:
+    """Memory fields of the one-line log: the process's lifetime maximum, the VM
+    share's lifetime maximum (the value the warning uses) and its source, what this
+    invocation carried in, now (before this invocation releases), and the headroom
+    warning (above)."""
+    peak = _max_rss_mb()
+    now = _rss_now_mb()
+    meminfo = read_meminfo_mb(MEMINFO_PATH)
+    cgroup_peak = read_cgroup_peak_mb(CGROUP_PEAK_PATHS)
+    used, source = vm_memory_used_mb(peak, now, meminfo, cgroup_peak)
+    _MEM_USED_LIFE_MB[0] = max(_MEM_USED_LIFE_MB[0], used)
+    _MEM_WARNING[0] = memory_warning(
+        _MEM_USED_LIFE_MB[0], _int_or_none(os.environ.get("STATE_MEMORY_MB"))
+    )
+    return {
+        "max_rss_life_mb": peak,
+        "mem_used_mb": _MEM_USED_LIFE_MB[0],
+        "mem_src": source,
+        "mem_total_mb": None if meminfo is None else meminfo[1],
+        "mem_cg_peak_mb": cgroup_peak,
+        "rss_start_mb": _CARRIED_MB[0],
+        "rss_end_mb": now,
+        "mem_warn": _MEM_WARNING[0] is not None,
+    }
+
+
+def _malloc_trim() -> bool:
+    """Return the free memory glibc holds to the OS. Outside glibc (Mac, musl)
+    return `False` and do nothing."""
+    if not sys.platform.startswith("linux"):
+        return False
+    import ctypes
+
+    try:
+        trim = ctypes.CDLL("libc.so.6").malloc_trim
+    except (OSError, AttributeError):
+        return False
+    trim.argtypes = [ctypes.c_size_t]
+    trim.restype = ctypes.c_int
+    return bool(trim(0))
+
+
+def release_memory() -> None:
+    """End of invocation: collect cyclic garbage (`gc.collect`), then return the
+    free memory the allocator holds (`_malloc_trim`).
+
+    The order is the contract: releasing before collecting would not return the
+    slots still held by garbage, because they are not free yet."""
+    import gc
+
+    gc.collect()
+    _malloc_trim()
+
+
+def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
+    """Lambda entry point (`handler.handler`). Runs the cycle (`_handler`) and,
+    however it ends (published, off, skipped, exception), releases memory (see
+    "Memory of a warm container" above). If releasing fails, the cycle's result
+    (return value or exception) is unchanged.
+    If the one-line log decided a headroom warning (`mem_warn`), that sentence is
+    printed here once. Invocations that did not run the engine (off, skipped) have
+    no line and so no warning."""
+    _CARRIED_MB[0] = _rss_now_mb()
+    _MEM_WARNING[0] = None
+    try:
+        return _handler(event, context)
+    finally:
+        if _MEM_WARNING[0]:
+            print(_MEM_WARNING[0])
+        try:
+            release_memory()
+        except Exception as exc:  # noqa: BLE001 — releasing memory is best effort (not the success or failure of the cycle)
+            print(
+                f"메모리 돌려주기 실패({type(exc).__name__}) — 다음 호출은 앞 호출의 빈 칸을 쥔 채 시작한다"
+            )

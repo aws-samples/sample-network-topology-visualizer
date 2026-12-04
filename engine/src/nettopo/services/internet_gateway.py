@@ -1,6 +1,10 @@
-"""Collect internet gateway configuration and VPC attachment links.
+"""Collect internet gateway configuration and VPC attachment links
+(contract seam 2).
 
 Use the region as parent. Keep gateway nodes without VPC attachments.
+An IGW stays alive after it is detached from its VPC, so with the VPC as
+parent a detached IGW would disappear from the diagram. The relation to
+the VPC is expressed as an `attachment` edge (ADR 0002 section 1).
 """
 
 from __future__ import annotations
@@ -46,6 +50,8 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
         native_id=native,
         name=tags.get("Name"),
         attributes={
+            # An IGW survives detaching from its VPC, so the parent is the
+            # region and the VPC relation is an edge (ADR 0002 section 1).
             "state": "attached"
             if any(alive(a.get("State")) for a in attachments)
             else "detached",

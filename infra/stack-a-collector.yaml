@@ -117,10 +117,10 @@ Parameters:
 
   StateMemoryMb:
     Type: Number
-    Default: 1024
+    Default: 2048
     MinValue: 512
     MaxValue: 4096
-    Description: State-tier memory in MB. This also sets the vCPU share for parallel observation.
+    Description: State-tier memory in MB; it also sets the vCPU share. 2048 leaves headroom at large scale. Raise it if the log warns of 85% memory use.
 
   FlowLogReading:
     Type: String
@@ -791,6 +791,7 @@ Resources:
                   - !Sub "${ArtifactBucket.Arn}/structure-latest.json"
                   - !Sub "${ArtifactBucket.Arn}/structure-previous.json"
                   - !Sub "${ArtifactBucket.Arn}/state-latest.json"
+                  - !Sub "${ArtifactBucket.Arn}/state-utilization-latest.json"
                   - !Sub "${ArtifactBucket.Arn}/snapshots/structure/*"
                 Condition: {StringEquals: {"s3:ResourceAccount": !Ref "AWS::AccountId"}}
               - Sid: DistinguishMissingKeyFromDenied
@@ -803,6 +804,7 @@ Resources:
                 Action: s3:PutObject
                 Resource:
                   - !Sub "${ArtifactBucket.Arn}/snapshots/state/*"
+                  - !Sub "${ArtifactBucket.Arn}/state-utilization-latest.json"
                   - !Sub "${ArtifactBucket.Arn}/state-latest.json"
                 Condition: {StringEquals: {"s3:ResourceAccount": !Ref "AWS::AccountId"}}
               - Sid: Logs
@@ -974,6 +976,8 @@ Resources:
           MEMBER_ROLE_NAME: !Ref MemberRoleName
           MEMBER_EXTERNAL_ID: !Ref MemberExternalId
           FLOW_LOGS: !Ref FlowLogReading
+          STATE_TIMEOUT_SECONDS: !Ref StateTimeoutSeconds
+          STATE_MEMORY_MB: !Ref StateMemoryMb
       DeadLetterConfig:
         TargetArn: !GetAtt StateDlq.Arn
       LoggingConfig:

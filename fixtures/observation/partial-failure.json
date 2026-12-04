@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.18.0",
+  "schema_version": "1.19.0",
   "run": {
     "observed_at": "2026-01-02T03:09:05Z",
     "tool_version": "0.0.0+fixture",
@@ -70,6 +70,20 @@
           "message": "Rate exceeded"
         }
       ]
+    },
+    {
+      "target_id": "transit_gateway_attachment/111122223333/us-east-1/tgw-attach-0aaa1111bbbb8888",
+      "target_kind": "node",
+      "status": "up",
+      "why": null,
+      "evidence": {
+        "api": "ec2:DescribeTransitGatewayAttachments",
+        "metric": null,
+        "datapoints": null,
+        "window_seconds": null
+      },
+      "error_count": 0,
+      "partial": false
     },
     {
       "target_id": "vpc/111122223333/us-east-1/vpc-0aaa1111bbbb2222",
@@ -166,7 +180,7 @@
       "layer": "describe",
       "status": "ok",
       "reason": null,
-      "item_count": 0
+      "item_count": 1
     },
     {
       "account_id": "111122223333",

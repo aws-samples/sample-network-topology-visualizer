@@ -4,6 +4,23 @@ models.
 Merge subnet and security group settings only after reading all related
 models. If an intermediate query fails, omit placement attributes rather
 than establishing placement from incomplete data.
+
+The network location of an endpoint is not on the endpoint. It takes a chain
+of three calls: `describe_endpoint` (config name) -> `describe_endpoint_config`
+(model name per variant) -> `describe_model` (`VpcConfig.Subnets`,
+`SecurityGroupIds`). With several models, subnets and SGs are merged.
+
+- If any link of the chain is denied, the endpoint gets a reason and no
+  `subnet_ids` / `security_group_ids` keys. Merging the subnets of only some
+  models would claim "it is only in these subnets", which is false.
+- If every model was read and none has a VpcConfig, `subnet_ids` = `[]`. That
+  is a confirmed fact that the endpoint is outside any VPC (the UI sends it to
+  "resources whose location could not be determined").
+
+The parent is the region (same as ECS and ASG): the endpoint spans several
+subnets and the response has no VpcId, so the adapter finds the VPC through the
+subnets. Status is not stored in the structure: `EndpointStatus` and instance
+counts are outside invariant 2.
 """
 
 from __future__ import annotations
@@ -20,6 +37,9 @@ SPEC = Spec("sagemaker", "list_endpoints", "Endpoints", "sagemaker:ListEndpoints
 
 
 def _network(client: Any, name: str) -> tuple[dict[str, Any], Reason | None]:
+    """The chain for one endpoint. Returns (keys to add, failure reason). On
+    failure the placement keys are absent.
+    """
     try:
         endpoint = client.describe_endpoint(EndpointName=name)
     except (ClientError, BotoCoreError) as exc:
@@ -95,6 +115,10 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
 
 
 def state(item: dict[str, Any]) -> str | None:
+    """State probe, state tier only (`Service.state`). The value is also in
+    the listing response, so it can be read even when the detail call is
+    denied.
+    """
     value = item.get("EndpointStatus")
     return str(value) if value else None
 

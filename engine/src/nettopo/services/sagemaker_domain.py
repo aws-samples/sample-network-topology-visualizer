@@ -1,8 +1,19 @@
 """Collect SageMaker Studio domain network configuration.
 
 Query VPC placement, subnets, and network access mode through
-DescribeDomain.
-Keep a partial node with its known name if description fails.
+DescribeDomain. Keep a partial node with its known name if description fails.
+
+A domain spans one VPC and several subnets (same shape as EKS), so the parent
+is the VPC and the spanned subnets go to `subnet_ids`. The listing
+(`list_domains`) has no network configuration, so `describe_domain` fills it
+in.
+
+`app_network_access_type` = `PublicInternetOnly` means Studio apps reach the
+internet through a network managed by SageMaker; `VpcOnly` means they use only
+the paths of this VPC (NAT, endpoints). It decides the access path.
+
+Status is not stored in the structure: `Status` (InService, Updating, ...) is
+outside invariant 2.
 """
 
 from __future__ import annotations
@@ -85,6 +96,10 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
 
 
 def state(item: dict[str, Any]) -> str | None:
+    """State probe, state tier only (`Service.state`). The value is also in
+    the listing response, so it can be read even when the detail call is
+    denied.
+    """
     value = item.get("Status")
     return str(value) if value else None
 

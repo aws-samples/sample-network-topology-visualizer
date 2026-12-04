@@ -1,9 +1,42 @@
-"""Collect ElastiCache clusters and subnet group configuration.
+"""Collect ElastiCache clusters and subnet group configuration (contract
+seam 2, schema 2.9.0).
 
-Resolve placement only with one candidate subnet per active AZ. Store
-multiple resolved subnets in subnet_ids; use the VPC parent if
-ambiguous.
-Record subnet group query failures in partial_reasons.
+One card is one cache cluster (one `DescribeCacheClusters` item). For
+Redis and Valkey one cluster is one node (the primary and replica nodes
+of a replication group are each a cluster). For Memcached one cluster
+has many nodes. This is the same unit as an RDS instance. The
+replication group is not a card but an attribute of each card
+(`replication_group_*`). That differs from Aurora, where the cluster is
+a card: a replication group has no network place of its own besides the
+cluster endpoint, and that endpoint points at the IP of the primary
+node.
+
+The response has no subnet (same as RDS). A cluster only gives AZs
+(`CustomerAvailabilityZone` per node, or `PreferredAvailabilityZone` for
+a single node) and the subnet group name. So the subnet groups are read
+once more (`DescribeCacheSubnetGroups`, once per region), and placement
+is decided like this:
+
+1. Resolve placement only with one candidate subnet per active AZ. If
+   for every AZ with a node exactly one subnet of the group is in that
+   AZ, that is the subnet. This is a deduction, because ElastiCache does
+   not place nodes outside the subnet group. With one such subnet the
+   parent is that subnet. With several (multi AZ Memcached) the parent
+   is the VPC and the resolved subnets go in subnet_ids.
+2. If any AZ has two or more candidates, do not invent a subnet: use the
+   VPC parent (`VpcId` of the subnet group) and no `subnet_ids`.
+3. If the subnet group was not read, the VPC is unknown too. The parent
+   is the region and the query failure is recorded in partial_reasons
+   (the renderer does not build a place and reports it as a residual).
+
+The candidate list goes in `subnet_group_subnet_ids` (named apart from
+`subnet_ids` for the same reason as in `rds_db_instance.py`).
+
+Do not store state as an attribute. `CacheClusterStatus` goes out only
+through the state probe (`state`). The primary or replica role of a
+replication group member (`CurrentRole`) is not stored either. It flips
+on every failover, so the structure would change although nobody changed
+anything (invariant 2).
 """
 
 from __future__ import annotations
@@ -34,11 +67,15 @@ SPEC = Spec(
 )
 _GROUPS_API = "elasticache:DescribeCacheSubnetGroups"
 _RG_API = "elasticache:DescribeReplicationGroups"
+# Payload keys the engine adds for the builder. They start with an
+# underscore so they cannot mix with AWS response keys.
 _GROUP = "_SubnetGroup"
 _RG = "_ReplicationGroup"
 
 
 def _zones(item: dict[str, Any]) -> list[str]:
+    """Return the AZs where nodes live, sorted. Use node info when present,
+    otherwise the preferred AZ of a single node cluster."""
     nodes = item.get("CacheNodes") or []
     found = {
         str(n["CustomerAvailabilityZone"])
@@ -48,11 +85,16 @@ def _zones(item: dict[str, Any]) -> list[str]:
     if found:
         return sorted(found)
     pref = item.get("PreferredAvailabilityZone")
+    # Multi AZ Memcached returns `Multiple`, which is not an AZ name
     return [str(pref)] if pref and pref != "Multiple" else []
 
 
 def enrich(client: Any, items: list[Fetched]) -> list[Fetched]:
     """Query subnet and replication groups to enrich cluster placement.
+
+    Each is read once per region. A denial is recorded only as a reason on
+    the items that need that information. Items are never dropped: the
+    listing succeeded, so the cache certainly exists (invariant 4).
 
     client: boto3 client for this service
     items: Fetched items from the listing API
@@ -104,6 +146,8 @@ def enrich(client: Any, items: list[Fetched]) -> list[Fetched]:
 
 
 def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
+    # The ElastiCache API is account local and gives no owner, so the
+    # queried account is the owner (same as RDS).
     owner = ctx.account_id
     native = str(item["CacheClusterId"])
     zones = _zones(item)
@@ -145,6 +189,8 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
     if port is not None:
         attributes["port"] = port
     if group is not None:
+        # The subnet group was read. Create the candidate list key only then,
+        # because not read is not the same as an empty group.
         attributes["subnet_group_subnet_ids"] = _sorted(
             s.get("SubnetIdentifier") for s in candidates
         )
@@ -188,6 +234,8 @@ def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
 
 
 def state(item: dict[str, Any]) -> str | None:
+    """State probe, used only by the state layer (`Service.state`). Not
+    stored in structural attributes (see module docstring)."""
     value = item.get("CacheClusterStatus")
     return str(value) if value else None
 

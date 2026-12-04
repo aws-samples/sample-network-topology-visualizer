@@ -18,7 +18,7 @@ Parameters:
     Type: String
     Default: NetworkReadOnlyRole
     Description: >-
-      Role name. The default must match `DEFAULT_ROLE_NAME` in `engine/src/nettopo/cli.py:46` and Stack A's
+      Role name. The default must match `DEFAULT_ROLE_NAME` in `engine/src/nettopo/cli.py:66` and Stack A's
       `MemberRoleName`. If you change it, change all three places together:
       (1) `--role-name` when collecting, (2) Stack A `MemberRoleName` (BuildRole's `sts:AssumeRole` is scoped
       to this name), (3) if a person collects from the hub, the inline policy of that IdC permission set

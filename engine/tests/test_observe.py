@@ -613,7 +613,7 @@ def test_a_denied_type_claims_nothing_even_with_the_response_in_hand():
 def test_a_denied_route_table_silences_the_edges_it_would_have_made():
     """🔴 **엣지 쪽 게이트는 여기까지 미측정이었다**(`prove-breaks.sh` 가 찾았다, 2026-09-23).
 
-    `observe.py:473` 의 `if not readable(edge.id)` 를 `and False` 로 풀어도 엔진 검사가 **하나도**
+    `observe.py:536` 의 `if not readable(edge.id)` 를 `and False` 로 풀어도 엔진 검사가 **하나도**
     실패하지 않았다 = 그 게이트는 통과가 아니라 미측정이었다. 위 두 검사가 못 잡는
     이유가 서로 다르다: `PARTIALLY_DENIED` 판은 거부된 종류의 **대상이 애초에 없고**(엣지도 없다),
     종류 하나(`vpc`)만 막는 판은 route 엣지의 종류가 `vpc` 가 아니라 `route_table` 이라 안 닿는다.
@@ -866,7 +866,7 @@ def test_edge_rules_match_the_o7_table():
     `association` 은 §O7 에서 두 행이다(`←route_table` = 판정 / `←network_acl` = `none`).
     엣지 타입 하나가 두 분류에 동시에 속하므로 타입 이름만 보는 이 대조에 섞으면 어느 쪽으로
     맞춰도 거짓이 된다 — 코드의 갈림은 타입이 아니라 **source 노드의 종류**이기 때문이다
-    (`ASSOCIATION_EVIDENCE`, `observe.py:142`).
+    (`ASSOCIATION_EVIDENCE`, `observe.py:175`).
     """
     documented = _o7_rows("엣지")
     by_class: dict[str, set[str]] = {

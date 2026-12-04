@@ -30,6 +30,11 @@
     lsvc: '#E07B80',
     waf: '#889828' }      // 2.12.0(§17.41 · ✅ §17.18-16) — WAF 짙은 올리브(≈68° · 팔레트·상태색과 ΔE ≥ 28 · 배경 대비 ≥ 6:1 · 가속기 연올리브와 명도로 갈린다)
   const SNF = { pub: 'rgba(93,113,137,.10)', priv: 'rgba(75,93,116,.08)' }
+  // 어두운 화면 대비 올림(§17.44 「⚠ 기존」 일곱 줄 · 사용자 승인 2026-12-02) — 그 자리에만 쓰는 값이다(같은 값을 다른 자리에 쓰지 않는다:
+  //   밝은 화면은 색 값 하나로 바꾸므로(`PAL_LIGHT`) 자리마다 값이 달라야 밝은 화면이 그대로 남는다).
+  //   서브넷 프라이빗 **테두리**만 밝힌다(타일 `COL.priv` 는 그대로 — 자물쇠 그림 대비 4.36 을 지킨다) · TGW·DX 네모 안 그림 = 흰색(AWS 공식 아이콘과 같다 · 🔁 2026-12-03 사용자 승인 — 3 : 1 의 이름 붙은 예외 2.89 · 2.13 · 정본 §17.44)
+  //   · 꺼진 이름표·빈 칸 글자 · 「!」 배지 글리프 = 글자 4.5 : 1
+  const DK = { az: '#5e656f', privEdge: '#576a81', sqFg: '#fff', dimText: '#7a828d', errGlyph: '#ff6957' }
   const SVC = { vpc: 'VPC', subnet: 'Subnet', igw: 'Internet Gateway', nat: 'NAT Gateway', tgw: 'Transit Gateway', vpce: 'VPC Endpoint',
     ec2: 'EC2', rds: 'RDS', ecs: 'ECS', eks: 'EKS', sm: 'SageMaker', eic: 'EIC Endpoint', dxcon: 'Direct Connect', dxgw: 'DX Gateway', cf: 'CloudFront', asg: 'Auto Scaling Group', nfw: 'Network Firewall', vgw: 'Virtual Private GW', vpn: 'VPN Connection', cgw: 'Customer Gateway', xvpc: 'VPC', inet: NT_T('인터넷'), lambda: 'Lambda', ec: 'ElastiCache', rdsc: 'DB Cluster', os: 'OpenSearch', msk: 'MSK', r53: 'Route 53', s3: 'S3', brk: 'Bedrock Endpoint', apigw: 'API Gateway', rdsp: 'RDS Proxy', ga: 'Global Accelerator', cwan: 'Cloud WAN', lsn: 'VPC Lattice', lsvc: 'Lattice Service', waf: 'WAF' }
   const TYPE_KO = { igw: NT_T('인터넷 게이트웨이'), nat: NT_T('NAT 게이트웨이'), vpce: NT_T('VPC 엔드포인트'), ec2: NT_T('EC2 인스턴스'), eks: NT_T('EKS 클러스터'),
@@ -69,6 +74,11 @@
   // 계정 줄바꿈(§17.15): 기준 화면(1600×1000)에서 「화면 맞춤」 배율(100% 상한)이 가장 커지게 한 줄의 계정 수를 고른다.
   // 한 줄보다 WRAP_GAIN 배 이상 커질 때만 내린다 — 한 줄로도 100% 로 보이는 몇 개짜리는 지금처럼 한 줄이다
   const REF_W = 1600, REF_H = 1000, WRAP_GAIN = 1.5
+  // 계정 안 2차원 배치(§17.45 · 사용자 승인 2026-12-02 「계정 안 2차원 배치」) — E1 리전 스카이라인 폭(VPC 넷 이상 · 2100 부터 100px 씩 · 상한 2100 의 3배 · 넓힌 리전은 줄 맞춤) ·
+  //   E2 리전 격자(리전 넷 이상) · 🔁 둘 다 옛 배치 배율이 2/3 밑(FIT_LOW · 절대 문턱 — ✅ 사용자 승인 2026-12-03 · 옛 1.5배 문턱을 갈음)일 때만 후보 · 실제로 쓸 모양은 `pickRows` 가
+  //   그림 전체로 고른다(네 조합 지킴 — OPT3 = 두 체크박스를 다 켠 조합 밖의 셋). 문턱 밑은 옛 그림 그대로(바이트 동일) · 리전 사이 틈 기본 24(GV) · 틈 차선 6px
+  const SKY_N = 4, SKY_STEP = 100, SKY_MAX = 3 * MAXW, GRID_N = 4, GV = 24, GYV = 40, FIT_LOW = 2 / 3
+  const OPT3 = [{ az: false, sn: true }, { az: true, sn: false }, { az: false, sn: false }]
   const NC = NT_T('이 도구는 수집하지 않습니다')
   // 규칙 공백(§3i) — 표 사유 열의 어휘는 flow.js `WHY_NONE` 과 **같은 말로 시작한다**. 「그리지 않는 종류」(§7)와 갈라야 개발이 할 일이 보인다.
   //   옛 화면을 걷어낸 뒤라 「새 도식에 아직」은 대비할 화면이 없는 말이다(W5 2026-10-03)
@@ -124,9 +134,23 @@
   // 아이콘 이름표(둘째 줄 `(고객 이름)`)도 같은 규칙(§17.5 · QA B 2차 N-02 2026-10-17) — 끝을 자르면 VPN 둘이 다 `VPN (qa-single-vpn…)`,
   //   NAT 둘이 다 `NAT Gateway (qa-single-e…)` 였다. 형제 = 같은 상자(VPC 상자 안 = 서브넷 칸·가장자리 · 리전 줄 · 전역 줄)의
   //   **같은 서비스**(첫 줄이 같은 것 — 첫 줄이 다르면 이미 갈린다). 다른 AZ 서브넷의 NAT 둘도 같은 VPC 라 형제다
+  //   같은 상자에서 보이는 이름표 전체가 같은 서로 다른 자원(§17.5 「같은 글자로 보이는 자원」 · layer-2 판정 A 2026-11-30) — 이름이 곧 ID 인
+  //   종류(`ID_NAME_T` · `idNm`)는 그때만 `(이름)` 을 단다. 이미 다른 이름표는 그대로: 단 것끼리 줄이고, 이름 있는 형제와 같아질 때만 한 묶음으로 다시 줄인다
   const fitIcons = (cells) => {
-    const by = new Map(); for (const c of cells) if (c && c.nm != null) push(by, c.l1, c)
+    const cs = cells.filter(Boolean)
+    const vis = new Map(); for (const c of cs) push(vis, c.l1 + '\u0000' + (c.l2 || ''), c)
+    const idn = []; for (const g of vis.values()) if (g.length > 1) for (const c of g) if (c.nm == null && c.idNm) idn.push(c)
+    const by = new Map(); for (const c of cs) if (c.nm != null) push(by, c.l1, c)
     for (const g of by.values()) { const o = fitNames(g.map((c) => ({ key: c.key, name: c.nm, W: c.nmW })), 10.5); for (const c of g) c.l2 = `(${o.get(c.key)})` }
+    const byI = new Map(); for (const c of idn) push(byI, c.l1, c)
+    for (const [l1, g] of byI) {
+      const o = fitNames(g.map((c) => ({ key: c.key, name: c.idNm, W: c.nmW })), 10.5)
+      const taken = new Set((by.get(l1) || []).map((c) => c.l2))
+      const all = g.some((c) => taken.has(`(${o.get(c.key)})`)) ? [...(by.get(l1) || []), ...g] : null
+      const o2 = all ? fitNames(all.map((c) => ({ key: c.key, name: c.nm != null ? c.nm : c.idNm, W: c.nmW })), 10.5) : o
+      for (const c of all || g) c.l2 = `(${o2.get(c.key)})`
+      for (const c of g) c.idn = true   // 길 찾기 격자가 이 칸 밑에 차선 하나를 더 둔다(아래 `gridOf`)
+    }
   }
   const P2 = (n) => Math.round(n * 10) / 10
   const natId = (n) => (n && n.attrs && n.attrs.id) || String(n && n.id).split('/').pop()
@@ -134,6 +158,11 @@
   const BLANK_NAME = /^[\s\u002d\u2013]*$/
   const named = (n) => !!(n && n.name && !BLANK_NAME.test(n.name) && n.name !== natId(n))
   const disp = (n) => (named(n) ? n.name : natId(n))
+  // 이름이 곧 ID 인 종류(§17.5 · 엔진이 `name = native_id` 로 싣는다 — 함수 이름 · DB 식별자 · 그룹 이름 …) = 고객이 지은 이름이다.
+  //   `named` 는 이것을 이름 없음으로 본다(혼자면 서비스명만) — 같은 글자로 보이는 형제가 있을 때만 `fitIcons` 가 이 이름을 단다.
+  //   SageMaker 도메인은 넣지 않는다(ID = AWS 가 지은 `d-…` · 이름은 DomainName 이 따로 있다)
+  const ID_NAME_T = new Set(['lambda_function', 'rds_db_instance', 'rds_db_cluster', 'rds_db_proxy', 'auto_scaling_group', 'elasticache_cluster',
+    'opensearch_domain', 'msk_cluster', 'eks_cluster', 'sagemaker_endpoint', 'sagemaker_notebook_instance'])
   const shortSvc = (s) => {
     s = String(s || ''); if (!s) return '?'
     if (/vpce-svc-/.test(s)) return 'PrivateLink'
@@ -146,6 +175,11 @@
   let M = null          // 모델(그릴 것)
   let O = { az: true, sn: true }
   let B = null          // 배치 한 벌의 산출(선·칸·사각형·정보창)
+  // 계정 안 2차원 배치(§17.45) — `pickRows` 가 두 체크박스를 다 켠 치수로 한 번 정하고(체크박스를 눌러도 그대로) 그 뒤 배치가 같은 답을 쓴다:
+  //   SKY = 리전 id → VPC 스카이라인 폭 · GRID = 계정 → 한 줄 리전 수(1 = 세로 쌓기) · GNEED = 계정 → 격자 틈 차선 수(`gNeed`)
+  let SKY = new Map(); let GRID = new Map(); let GNEED = new Map()
+  // 조합 o(체크박스 둘)로 잠깐 바꿔 재고 되돌린다 — `pickRows` 의 네 조합 지킴만 쓴다(§17.45 · 그 한 벌 안)
+  const underO = (o, f) => { const O0 = O; O = o; try { return f() } finally { O = O0 } }
   const VT_W = new Map() // VPC 이름 → 처음 잰 글자 폭(정수) — 다시 그려도 같은 바이트(아래 「VPC 이름 옆 ▸」)
   let SC = null         // 마지막 장면(= B + 크기)
   let anchorPt = null; let openV = null; let cardKey = null; let cardBack = null; let wired = false; let downAt = null; let HL = null
@@ -728,6 +762,8 @@
   // VPC 「일부 못 읽음」 줄 — 🔴 조치(역할 확인)는 **거부일 때만** 붙인다. 스로틀·오류·잘림에 붙이면 거짓 조치다(`flow.js` 해치 주석 · H1).
   //   거부가 아닌 이유는 「!」 상자와 같은 이유 문장(`popReason`)만 적는다. 「권한이 없어」는 쓰지 않는다 — 검사 92 가 그 말을 계정·리전 거부 줄로 센다.
   const DENIED = new Set(['access_denied', 'denied'])
+  // 계정 번호 꼴 — 12자리 원문(수집한 계정) 또는 어댑터가 가린 「앞4…뒤4」(수집하지 않은 계정 · `adapt-core.js` `maskForeign` · 검사 198)
+  const ACCT_NO = /^(?:\d{12}|\d{4,7}…\d{4})$/
   const vpcPartRow = (v) => {
     const cs = [...new Set((X.T.partial || []).filter((p) => p && p.target === v.id).map((p) => p.code))].sort()
     if (!M.partial.has(v.id)) return []
@@ -853,6 +889,20 @@
     return (X.T.coverage || []).find((c) => c.resource_type === rtype && c.account_id === acct && c.region === n.region) || null
   }
   const UNREAD = NT_T('읽지 못했습니다 — 권한 부족(「없음」이 아닙니다)')
+  // 못 읽은 이유 한 줄(§17.11 「목록 칸을 못 읽음」 · 사용자 승인 2026-12-02) — 거부 = 위 `UNREAD` 그대로 · 그 밖(요청량 초과 · 오류 · 시간 부족 …) = 「!」 상자와 같은 이유 문장
+  //   🔴 「권한이 없어」 낱말은 쓰지 않는다(검사 92 가 그 말을 계정·리전 거부 줄로 센다 — `vpcPartRow` 와 같은 까닭)
+  const unreadSay = (st) => (!st || !st.code || DENIED.has(st.code) || !X.popReason ? UNREAD : NT_T('읽지 못했습니다(「없음」이 아닙니다) — {0}', [X.popReason(st.code, st.api)]))
+  // 목록 칸(보안 그룹 · 네트워크 ACL · 라우팅 테이블)을 그 계정·리전에서 읽었나 — TGW 라우팅 테이블 칸(`tgwRtSec`)과 같은 모양(원문 coverage).
+  //   null = 읽었다 · 이 수집본에 기록이 없다(옛 길 그대로) · { ur, code, api } = 수집 실패 · { nc } = 사용자가 뺀 영역(skipped)
+  function listRead (n, rtype) {
+    const c = n ? covOf(n, rtype) : null
+    if (!c || c.status === 'ok') return null
+    if (c.status === 'skipped') return { nc: true }
+    const r = c.reason && typeof c.reason === 'object' ? c.reason : {}
+    return { ur: true, code: r.code || c.status, api: r.api || null }
+  }
+  // 못 읽은 목록 칸 = 머리 「— 읽지 못함」 + 몸통 이유(「(0)」 금지 · 불변식 ④) · 뺀 영역 = 수집 안 함
+  const listMiss = (label, st) => (st.nc ? ncSec(label, X.popReason ? X.popReason('skipped') : '') : { label, n: null, nc: false, ur: true, groups: [], empty: unreadSay(st) })
   // 키가 없는 칸 — 그 자원이 「일부 못 읽음」이면 읽지 못한 것(`ur`), 아니면 이 스냅샷이 그 칸을 모으기 전 판이다(`nc`).
   //   🔴 세 어휘(개수 · 수집 안 함 · 읽지 못함)를 섞지 마라 — 「?개」는 어느 쪽인지 말하지 않는다
   const urSec = (label) => ({ label, n: null, nc: false, ur: true, groups: [], empty: UNREAD })
@@ -951,11 +1001,21 @@
   const ACL_COLS = (w) => [{ h: NT_T('규칙 번호'), w: 60 }, { h: NT_T('프로토콜'), w: 62 }, { h: NT_T('포트 범위'), w: 80, id: true }, { h: w, w: 170, id: true }, { h: NT_T('허용/거부'), w: 72, st: true }]
   const aclNo = (n) => (+n >= 32767 ? '*' : String(n))
   const ACL_ACT = { allow: NT_T('허용'), deny: NT_T('거부') }
+  // 소스(대상)가 보안 그룹이면 `sg-… (이름)`(§17.11 「보안 그룹(칸)」 · 🆕 2026-12-02 — 참조가 무엇인지 이름으로 말한다) · 이 수집본에 없는 그룹 = ID 만
+  //   다른 계정 그룹(엔진 「<계정>/<sg-…>」)도 sg 부분으로 찾는다 · 이름 표 = 이 화면의 모든 VPC 목록(한 번 짓는다)
+  //   🔁 2026-12-02 다른 계정 그룹 = 어댑터가 계정을 뗀 「*/<sg-…>」(`adapt-core.js` `sgPairMask` — 상대 계정 ID 는 HTML 에 넣지 않는다) → 「다른 계정의 sg-…(이름)」
+  const SG_REF = /^(\*\/)?(sg-[0-9a-z]+)$/
+  function sgSrc (v) {
+    const m = SG_REF.exec(String(v || '')); if (!m) return v || NIL
+    if (!M.sgName) { M.sgName = new Map(); for (const L of M.list.values()) for (const x of L) if (x.type === 'security_group' && !M.sgName.has(x.id)) M.sgName.set(x.id, x.name) }
+    const nm = M.sgName.get(m[2]); const s = nm && nm !== m[2] ? `${m[2]} (${nm})` : m[2]
+    return m[1] ? NT_T('다른 계정의 {0}', [s]) : s
+  }
   function ruleTbl (label, lines, isAcl, dir) {
     if (lines === undefined) return tbl(label, isAcl ? ACL_COLS(dir) : SG_COLS(dir), [], { nc: true })
     if (lines === null) return tbl(label, isAcl ? ACL_COLS(dir) : SG_COLS(dir), [], { ur: true })
     const rows = lines.map(TSV).map((x) => (isAcl ? { o: +x[0], c: [aclNo(x[0]), protoW(x[1]), portW(x[2], x[1]), x[3] || NIL, ACL_ACT[String(x[4]).toLowerCase()] || x[4]], cls: String(x[4]).toLowerCase() === 'deny' && +x[0] < 32767 ? 'wn' : '' }
-      : { o: 0, c: [x[0] || NIL, protoW(x[1]), portW(x[2], x[1]), x[3] || NIL, x[4] || NIL] }))
+      : { o: 0, c: [x[0] || NIL, protoW(x[1]), portW(x[2], x[1]), sgSrc(x[3]), x[4] || NIL] }))
     // 순서(§17.11 「순서」) — NACL = 규칙 번호 순(「*」 맨 아래 · 콘솔과 같다) · SG = 엔진 순(엔진이 정렬해 싣는다 — 결정론)
     if (isAcl) rows.sort((a, b) => a.o - b.o)
     return tbl(label, isAcl ? ACL_COLS(dir) : SG_COLS(dir), rows.map((r) => ({ c: r.c, ...(r.cls ? { cls: r.cls } : {}) })), { wrap: 4 })
@@ -964,7 +1024,8 @@
     const isAcl = r.type === 'network_acl'
     const tabs = [ruleTbl(NT_T('인바운드 규칙'), r.rin, isAcl, NT_T('소스')), ruleTbl(NT_T('아웃바운드 규칙'), r.rout, isAcl, NT_T('대상'))]
     // 규칙 키가 아예 없다 = 이 자원을 「일부 못 읽음」으로 받았으면 읽지 못한 것 · 아니면 모으기 전 판
-    if (r.rin === undefined && r.rout === undefined && it && M.partial.has(it.id)) for (const t of tabs) { t.nc = false; t.ur = true; t.empty = UNREAD }
+    //   🆕 2026-12-02 — 그 보안 그룹·ACL 자신을 「일부 못 읽음」으로 받았어도(어댑터 `ur` = 엔진 첫 사유) 읽지 못함 + 이유(VPC 칸 줄을 펼친 표가 같은 말을 한다)
+    if (r.rin === undefined && r.rout === undefined && ((it && M.partial.has(it.id)) || r.ur)) for (const t of tabs) { t.nc = false; t.ur = true; t.empty = r.ur ? unreadSay(r.ur) : UNREAD }
     const dl = [...(r.desc ? [[NT_T('설명'), r.desc]] : []), ...(isAcl && r.dflt ? [[NT_T('기본'), NT_T('예')]] : [])]
     return { h: `${r.id} / ${r.name}`, dl, rows: [], tabs }
   }
@@ -972,6 +1033,11 @@
   //   🔴 옛 「규칙은 수집하지 않습니다 — 개수만 수집합니다」(한 문장 안 모순 · 비교정리 B) 대신 규칙을 보인다 · 연결을 모르는 옛 스냅샷 = 수집 안 함
   function naclSec (s) {
     const L = (M.list.get(s.vpc) || []).filter((x) => x.type === 'network_acl')
+    // 🆕 2026-12-02(결함 고침 · 불변식 ④) — 그 리전의 네트워크 ACL 목록을 못 읽었으면 「수집 전 버전」이 아니라 읽지 못함 + 이유(TGW 라우팅 테이블 칸과 같은 모양)
+    const vn = (M.vpcs.get(s.vpc) || {}).n || s.n; const st = L.length ? null : listRead(vn, 'network_acl')
+    if (st) return listMiss(NT_T('네트워크 ACL'), st)
+    //   읽었고 0개(원문 coverage ok) = 「(0)」 — 「수집 전 버전」은 목록은 있는데 연결 기록이 없는 옛 판만이다(세 어휘)
+    if (!L.length && covOf(vn, 'network_acl')) return sec(NT_T('네트워크 ACL'), [])
     if (!L.some((x) => Array.isArray(x.subs))) return ncSec(NT_T('네트워크 ACL'), NT_T('이 수집본에는 서브넷 연결 기록이 없습니다(수집 전 버전입니다) — «표»의 네트워크 ACL 에서 확인하세요'))
     const mine = L.filter((x) => (x.subs || []).includes(s.id))
     return { label: NT_T('네트워크 ACL'), n: mine.length, nc: false, groups: mine.map((r) => withCu(ruleGroup(r, null), 'network_acl', r)), empty: '(0)' }
@@ -1030,12 +1096,12 @@
     const rows = [...ls.map((l) => ({ a: l.epp.name, b: l.epp.svcs.map(shortSvc).join(', '), tk: [l.b] })),
       ...loose.map((e) => ({ a: nodeName(e.target), b: NT_T('그림에 없는 연결 — 다른 리전·계정이거나 이 화면에 없습니다'), tk: [] })),
       // 묶음이면 든 엔드포인트마다(그 엔드포인트의 주인 계정과 함께)
-      ...(members || [it]).flatMap((m) => (m.n.epUnres || []).map((s) => ({ a: shortSvc(s), b: NT_T('제공자를 이 수집본에서 찾지 못했습니다 — ') + (m.n.epOwner && /^\d{12}$/.test(m.n.epOwner)
+      ...(members || [it]).flatMap((m) => (m.n.epUnres || []).map((s) => ({ a: shortSvc(s), b: NT_T('제공자를 이 수집본에서 찾지 못했습니다 — ') + (m.n.epOwner && ACCT_NO.test(m.n.epOwner)
         // 주인 계정을 안다(소비자 쪽 · P2-1) — 「어느 계정의 서비스인가」는 말한다(마스킹) · 그 계정의 LB 는 수집하지 않아 모른다
         ? NT_T('제공자 계정 {0} — 이 계정을 수집하지 않아 서비스 뒤의 NLB·GWLB 를 알 수 없습니다', [X.acctText(m.n.epOwner)])
         : NT_T('서비스를 제공하는 계정을 수집하지 않았거나 엔드포인트 서비스를 읽지 못했습니다')), cls: 'wn' }))),
       // 묶음이면 든 엔드포인트의 주인 계정(제공자를 찾은 것 포함) — 다른 계정의 서비스로 넘기는 엔드포인트를 글로 본다
-      ...(agg ? [] : it.n.epOwner && /^\d{12}$/.test(it.n.epOwner) && ls.length ? [{ a: NT_T('제공자 계정'), b: X.acctText(it.n.epOwner) }] : [])]
+      ...(agg ? [] : it.n.epOwner && ACCT_NO.test(it.n.epOwner) && ls.length ? [{ a: NT_T('제공자 계정'), b: X.acctText(it.n.epOwner) }] : [])]
     return sec(NT_T('제공자'), rows)
   }
   // LB 「엔드포인트」 칸(§17.28) — 이 LB 를 뒤에 둔 엔드포인트 서비스로 들어오는 엔드포인트(선마다 한 줄)
@@ -1192,7 +1258,10 @@
   function rtbSec (v, cnt) {
     const rs = (M.list.get(v.id) || []).filter((x) => x.type === 'route_table' && x.rt)
       .sort((x, y) => (x.rt.main === y.rt.main ? 0 : x.rt.main ? -1 : 1) || String(x.name).localeCompare(String(y.name)) || (x.id < y.id ? -1 : 1))
-    if (!rs.length) return sec(NT_T('라우팅 테이블'), [], cnt === undefined ? {} : { n: cnt, empty: NT_T('개수만 확인했습니다 — 목록은 수집하지 않습니다') })
+    // 🆕 2026-12-02(결함 고침 · 불변식 ④) — 목록이 없으면 원문 coverage 로 가른다: 못 읽음 = 읽지 못함 + 이유 · 읽었고 0 = (0) · 기록 없음 = 옛 길(계수만 있는 픽스처)
+    const st = rs.length ? null : listRead(v.n, 'route_table')
+    if (st) return listMiss(NT_T('라우팅 테이블'), st)
+    if (!rs.length) return sec(NT_T('라우팅 테이블'), [], cnt === undefined || (!cnt && covOf(v.n, 'route_table')) ? {} : { n: cnt, empty: NT_T('개수만 확인했습니다 — 목록은 수집하지 않습니다') })
     return { label: NT_T('라우팅 테이블'), n: rs.length, nc: false, groups: rs.map((r) => withCu(rtbGroup(r, v), 'route_table', r)), empty: '(0)' }
   }
   // 서브넷의 「라우팅 테이블」 칸(콘솔 서브넷 › 라우팅 테이블 탭 · 통합정리 2-2) — 머리 「라우팅 테이블: ID / 이름」 + 그 테이블의 「라우팅 (N)」.
@@ -1341,7 +1410,7 @@
       const gwName = (gid) => { const t = [...M.hubs.values()].find((h) => natId(h.n) === gid); return t ? { w: `${gid} (${t.name})`, tk: [t.id] } : { w: gid, tk: [] } }
       const gaSec = Array.isArray(ga)
         ? tsec(tbl(NT_T('게이트웨이 연결'), DXGA_COLS, ga.map(TSV).map((x) => ({ x, g: gwName(x[1]) })).sort((p, q) => (p.x[2] < q.x[2] ? -1 : p.x[2] > q.x[2] ? 1 : 0) || (p.g.w < q.g.w ? -1 : 1))
-          .map(({ x, g }) => ({ c: [g.w, dash(x[3]), x[4] && /^\d{12}$/.test(x[4]) ? X.acctMask(x[4]) : dash(x[4]), conState('tgw', x[5]), dash(String(x[6] || '').split(',').filter(Boolean).join(', ')), DXGA_TYPE[x[2]] || dash(x[2])], tk: g.tk })), { wrap: 3 }))
+          .map(({ x, g }) => ({ c: [g.w, dash(x[3]), x[4] && ACCT_NO.test(x[4]) ? X.acctMask(x[4]) : dash(x[4]), conState('tgw', x[5]), dash(String(x[6] || '').split(',').filter(Boolean).join(', ')), DXGA_TYPE[x[2]] || dash(x[2])], tk: g.tk })), { wrap: 3 }))
         : sec(NT_T('게이트웨이 연결'), [...cs.map((p) => ({ a: 'TGW', b: hubName(p.tgw), tk: [p.tgw] })), ...(vg || []).map((g) => { const h = vgwOf(g); return h ? { a: 'VGW', b: h.name, tk: [h.id] } : { a: 'VGW', b: NT_T('{0} (이 화면에 없음)', [g]) } })],
           { empty: Array.isArray(vg) ? NT_T('(없음)') : NT_T('(없음) — VGW 연결은 이 수집본에 기록이 없습니다') })
       return [gaSec, tsec(tbl(NT_T('가상 인터페이스'), VIF_COLS, vifs.slice().sort((x, y) => (natId(x) < natId(y) ? -1 : 1)).map(vifRow)), { h: VIF_BGP_NOTE() })]
@@ -1497,7 +1566,10 @@
   //   켜짐 = 실시간 관측 행의 `tunnels`(5분 > 매시 — 덮는다). 구운 것이 없으면(로컬 파일·옛 빌드) 상태 칸은 대시 + 안내 · 굽다 실패(ok:false) = 「확인하지 못했습니다」(「터널 없음」이 아니다 · 불변식 ④)
   //   번호 = 바깥 IP 순(엔진이 그 순서로 싣는다 · 콘솔 「터널 1·2」와 같은 순서인지는 실측 필요 — 비교정리 B)
   const TUN_COLS = [{ h: NT_T('터널 번호'), w: 60 }, { h: NT_T('외부 IP 주소'), w: 125, id: true }, { h: NT_T('내부 IPv4 CIDR'), w: 160, id: true, x: 1 }, { h: NT_T('상태'), w: 75, st: true }, { h: NT_T('마지막 상태 변경'), w: 190 }, { h: NT_T('세부 정보'), w: 260, x: 1 }]
-  const kstHm = (iso, full) => { const t = Date.parse(iso || ''); if (!Number.isFinite(t)) return null; const s = new Date(t + 9 * 3600e3).toISOString(); return full ? s.slice(0, 16).replace('T', ' ') + ' KST' : s.slice(11, 16) }
+  // 시각 글자 = 보는 사람의 시간대 + 표지(§17.43 · `i18n.js` `NT_TIME` 한 곳 — flow.js 와 같은 것 · 🔁 2026-11-30 안 A: 옛 「KST 고정 · 표지 없는 HH:MM」을 뒤집었다)
+  //   `atHm(iso)` = `HH:MM <표지>` · `atHm(iso, true)` = `YYYY-MM-DD HH:MM <표지>` · `atFull(iso)` = `YYYY-MM-DD HH:MM:SS <표지>` · 못 읽는 값 = null(부르는 쪽이 원문·대시를 고른다)
+  const atHm = (iso, full) => { const t = Date.parse(iso || ''); if (!Number.isFinite(t)) return null; return full ? NT_TIME.fullMin(t) : NT_TIME.hm(t) }
+  const atFull = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? NT_TIME.full(t) : null }
   function tunnelSec (it) {
     const c = conOf(it) || {}; const ins = Array.isArray(c.tunnel_inside_cidrs) ? c.tunnel_inside_cidrs.map(TSV) : null
     const outs = ins ? ins.map((x) => x[0]) : Array.isArray(c.tunnel_outside_ips) ? [...c.tunnel_outside_ips] : null
@@ -1506,12 +1578,12 @@
     const so = typeof window !== 'undefined' ? window.NT_SNAPOBS : undefined
     let st = null; let note = ''; let cls = ''
     if (on) { if (o && Array.isArray(o.tunnels)) { st = o.tunnels; const at = X.obs.at ? X.obs.at() : null; note = at ? NT_T('{0} 관측', [at]) : '' } else { note = NT_T('이 VPN 의 터널 상태 관측이 없습니다'); cls = 'wn' } }
-    else if (so && so.ok === true) { st = (so.tunnels || {})[it.id] || []; const hm = kstHm(so.at); note = NT_T('수집 시각 기준{0} — 실시간 상태는 모니터링을 켜면 5분마다 갱신됩니다', [hm ? ' ' + hm : '']) }
+    else if (so && so.ok === true) { st = (so.tunnels || {})[it.id] || []; const hm = atHm(so.at); note = NT_T('수집 시각 기준{0} — 실시간 상태는 모니터링을 켜면 5분마다 갱신됩니다', [hm ? ' ' + hm : '']) }
     else if (so && so.ok === false) { note = NT_T('터널 상태를 확인하지 못했습니다{0}', [so.why ? ' — ' + so.why : '']); cls = 'wn' }
     else note = NT_T('터널 상태는 모니터링을 켜면 표시됩니다')
     const byIp = new Map((st || []).map((t) => [t.outside_ip, t]))
     const rows = outs.map((ip, i) => { const t = byIp.get(ip); const sv = t ? conState('tunnel', t.status) : NIL
-      return { c: [String(i + 1), dash(ip), ins ? dash(ins[i][1]) : NIL, sv, t ? (kstHm(t.last_status_change, true) || NIL) : NIL, t ? dash(t.status_message) : NIL], ...(t && /down/i.test(t.status) ? { cls: 'bh' } : {}) } })
+      return { c: [String(i + 1), dash(ip), ins ? dash(ins[i][1]) : NIL, sv, t ? (atHm(t.last_status_change, true) || NIL) : NIL, t ? dash(t.status_message) : NIL], ...(t && /down/i.test(t.status) ? { cls: 'bh' } : {}) } })
     const s = tsec(tbl(NT_T('터널 세부 정보'), TUN_COLS, rows, { wrap: 3 }), { h: note })
     if (cls && s.groups[0]) s.groups[0].hcls = cls
     return s
@@ -1705,7 +1777,16 @@
   function detVpc (v) {
     const pub = v.subnets.filter((s) => s.tier === 'public').length
     const L = M.list.get(v.id) || []; const a = v.n.attrs || {}; const c = v.n.con || {}
-    const ls = (t, label, cnt) => { const rs = L.filter((r) => r.type === t).map((r) => ({ a: String(r.name || r.id), b: String(r.detail || '') })); return rs.length || cnt === undefined ? sec(label, rs) : sec(label, [], { n: cnt, empty: NT_T('개수만 확인했습니다 — 목록은 수집하지 않습니다') }) }
+    // 목록 칸(네트워크 ACL · 보안 그룹) — 🆕 2026-12-02(결함 고침 · 불변식 ④): 목록이 없으면 원문 coverage 로 가른다(못 읽음 = 「— 읽지 못함」 + 이유 · 읽었고 0 = (0) ·
+    //   기록 없음 = 옛 길 — 계수만 있고 목록이 없는 픽스처의 「개수만 확인했습니다」). 🔴 옛 판은 못 읽은 리전에서도 「(0) 개수만 확인했습니다」였다
+    //   보안 그룹 줄 = 누르면 그 줄 바로 아래에 규칙 표(`x` = 자원 정보창 「보안 그룹」 칸과 같은 묶음 — `ruleGroup` · 사용자 승인 2026-12-02 · §17.11 「VPC 보안 그룹 줄」)
+    const ls = (t, label, cnt) => {
+      //   줄 모양 = 이름이 남은 폭을 다 쓰고 수는 오른쪽 끝(`cls: 'ls'` · §17.11 「VPC 목록 줄 모양」 · 검사 197 ⑧) · 전체 이름 = title(`nm`)
+      const rs = L.filter((r) => r.type === t).map((r) => ({ a: String(r.name || r.id), b: String(r.detail || ''), cls: 'ls', nm: true, ...(t === 'security_group' ? { x: withCu(ruleGroup(r, null), 'security_group', r) } : {}) }))
+      const st = rs.length ? null : listRead(v.n, t)
+      if (st) return listMiss(label, st)
+      return rs.length || cnt === undefined || (!cnt && covOf(v.n, t)) ? sec(label, rs) : sec(label, [], { n: cnt, empty: NT_T('개수만 확인했습니다 — 목록은 수집하지 않습니다') })
+    }
     // 콘솔 「세부 정보」(통합정리 2-1 · 검사 166) — DNS·테넌시·DHCP·IPv6 는 키가 있을 때만(못 읽음 = 「읽지 못함」 · 옛 판 = 줄 없음) · 기본 라우팅 테이블 = 목록의 main
     const dnsRow = (lab, val) => (val !== undefined ? [[lab, val === true ? NT_T('활성화됨') : val === false ? NT_T('비활성화됨') : String(val)]]
       : M.partial.has(v.id) && (X.T.partial || []).some((p) => p && p.target === v.id && p.api === 'ec2:DescribeVpcAttribute') ? [[lab, UNREAD, 'wn']] : [])
@@ -1771,8 +1852,10 @@
     const rr = s.routes.map((r) => ({ a: dstWord(s, r.d) || NT_T('(목적지 미상)'), b: r.t ? nodeName(r.t) : r.why ? `${r.raw} — ${routeWhy(r.why)}` : NT_T('{0} (이 화면에 없는 대상)', [r.raw]), tk: r.t ? [r.t] : [], cls: r.bh ? 'bh' : r.why ? 'wn' : '' }))
     // 「라우팅 테이블」 칸 = 콘솔 서브넷 › 라우팅 테이블 탭(검사 166) · 그 테이블 기록이 없는 수집본(목록 없음)만 옛 줄
     const rtS = subRtSec(s)
+    //   🆕 2026-12-02 — 테이블도 라우트도 없고 그 리전의 라우팅 테이블 목록을 못 읽었으면 「(0)」이 아니라 읽지 못함 + 이유(불변식 ④)
+    const rtSt = !rtS && !rr.length ? listRead((M.vpcs.get(s.vpc) || {}).n || s.n, 'route_table') : null
     return { title: s.named ? `${natId(s.n)} / ${s.name}` : natId(s.n), sub: NT_T('서브넷 · {0}', [s.tier === 'public' ? NT_T('퍼블릭') : NT_T('프라이빗')]), rows,
-      secs: [rtS || sec(NT_T('라우팅 테이블'), rr, { h: a.route_table ? String(a.route_table) : '' }), naclSec(s), ...tagSec(s.n)] }
+      secs: [rtS || (rtSt ? listMiss(NT_T('라우팅 테이블'), rtSt) : sec(NT_T('라우팅 테이블'), rr, { h: a.route_table ? String(a.route_table) : '' })), naclSec(s), ...tagSec(s.n)] }
   }
   function detPp (P) {
     const v = M.vpcs.get(P.vpc); const a = P.n.attrs || {}; const c = P.n.con
@@ -1782,7 +1865,7 @@
     const vpcOf = (id) => { const x = [...M.vpcs.values()].find((y) => natId(y.n) === id); return x && x.named ? x.name : null }
     const side = (lab, s) => (!s ? [] : [[NT_T('{0} 소유자 ID', [lab]), s.acct ? X.acctText(s.acct) : NIL], [`${lab} VPC`, idNm(s.vpc, vpcOf(s.vpc)) + (s.vpc && s.vpc === mine ? NT_T(' (이 VPC)') : '')],
       [`${lab} CIDR`, [...(s.cidrs || []), ...(s.ipv6 || [])].join(', ') || NIL], [NT_T('{0} 리전', [lab]), s.region ? (REGION_KO[s.region] ? `${REGION_KO[s.region]} · ${s.region}` : s.region) : NIL]])
-    const rows = c ? [[NT_T('피어링 연결 ID'), natId(P.n)], [NT_T('상태'), a.state ? stateKo(a.state) : NIL], ...side(NT_T('요청자'), c.req), ...side(NT_T('수락자'), c.acc), ...(c.exp ? [[NT_T('만료 시간'), String(c.exp)]] : [])]
+    const rows = c ? [[NT_T('피어링 연결 ID'), natId(P.n)], [NT_T('상태'), a.state ? stateKo(a.state) : NIL], ...side(NT_T('요청자'), c.req), ...side(NT_T('수락자'), c.acc), ...(c.exp ? [[NT_T('만료 시간'), atFull(c.exp) || String(c.exp)]] : [])]
       : [['ID', natId(P.n)], [NT_T('이 VPC'), v ? v.name : '?'], [NT_T('상대'), ppPeer(P)], ...(a.state ? [[NT_T('상태'), stateKo(a.state)]] : [])]
     const pid = natId(P.n)
     // 라우팅 테이블 칸(콘솔 「Route tables」 탭) = 이 피어링으로 경로를 둔 테이블(양쪽 VPC 중 이 화면에 있는 것 전부) — 라우팅 테이블 ID (이름) · VPC · 기본 · 연결 대상
@@ -1855,7 +1938,9 @@
     B.det.set(it.id, () => detItem(it))
     // nm·nmW = 형제 줄임(`fitIcons`)의 입력 — l2 는 형제를 다 모은 뒤 그 자리에서 다시 쓴다(위 `paren` 은 형제 없이 쓰일 때의 값)
     const nm = !it.ghost && hasNm(it) ? it.name : null
-    return { key: it.id, kind: it.kind, acct: it.acct, l1, l2, nm, nmW: W - tw('()', 10.5), off: it.kind === 'ec2' && !!it.state && it.state !== 'running', ghost: !!it.ghost, lb: it.lbType,
+    // idNm = 이름이 곧 ID 인 종류의 그 이름(§17.5) — 같은 글자로 보이는 형제가 있을 때만 `fitIcons` 가 단다 · AWS 가 지은 ID 는 여기 오지 않는다(종류로 거른다)
+    const idNm = nm == null && !it.ghost && ID_NAME_T.has(it.n.type) && !BLANK_NAME.test(natId(it.n)) ? natId(it.n) : null
+    return { key: it.id, kind: it.kind, acct: it.acct, l1, l2, nm, idNm, nmW: W - tw('()', 10.5), off: it.kind === 'ec2' && !!it.state && it.state !== 'running', ghost: !!it.ghost, lb: it.lbType,
       subs: it.subnets.slice(), ids: [it.id], it }
   }
   // 묶음 멤버(§17.11 「포함된 리소스」 · 사용자 결정 2026-10-23 · 검사 162) — 멤버 id → { g: 묶음 키, det: 그 낱개의 정보창 · n: 모델 노드 }
@@ -1989,15 +2074,42 @@
       det: () => ({ title: NT_T('Internet Gateway ↔ 인터넷'), sub: NT_T('이 VPC 의 기본 라우팅이 이 IGW 로 향합니다'), rows: [['IGW', igwN], [NT_T('서브넷'), subs.map(subnetName).join('\n')]], secs: [] }) })
     Lo.padL = INET_PAD
   }
+  // 서브넷 영역(FR) 오른쪽에 붙는 폭 — 차선 + 오른쪽 열 한 줄(접기 전). AZ 줄 접기(W)가 VPC 폭을 셀 때 `finishVpc` 와 같은 식을 쓴다
+  const laneOff = (nP, k) => 16 + 20 * Math.min(k, Math.max(nP - 1, 0)) + 10 * Math.max(0, k - Math.max(nP - 1, 0))
+  const tailW = (C) => { const nP = C.portKeys.length; const nL = C.nLanes; return C.rightCells.length ? (nL ? laneOff(nP, nL - 1) + 14 : 12) + CW + 8 : nL ? laneOff(nP, nL - 1) + 16 : 14 }
+  // 오른쪽 열 접기(G · §17.4 · 사용자 승인 2026-12-02) — 한 줄로 세우면 VPC 가 AZ 줄과 기준 화면 높이(REF_H 1000) 둘 다보다 길어질 때만
+  //   여러 열로 접는다. 열 높이 상한 Ht = max(AZ 줄 밑, 1000) · 열 수 k = 그 높이에 들어가는 가장 적은 열(2 부터) · 칸 순서 = 지금 순서 그대로 줄마다
+  //   왼→오(LB 가 위 줄 — 바깥에서 오는 선이 위에서 들어온다) · 엔드포인트 묶음은 새 줄 첫 칸(서브넷 라우트 선이 왼쪽 차선에서 곧게 들어온다) + 그 오른쪽 Bedrock.
+  //   칸 사이 틈 = 가로 GC · 세로 GR(선이 지나는 차선 — `lbtLines` 격자가 틈 가운데도 쓴다) · 안 넘으면 지금과 바이트 그대로(한 줄)
+  const GC = 24; const GR = 28
+  function rightGrid (C, bottom) {
+    const cs = C.rightCells; const top = VPC_HDR + 14; const Ht = Math.max(bottom, REF_H)
+    if (cs.length < 2 || top + cs.length * (CH + 8) - 8 <= Ht) return null
+    const Rfit = Math.max(1, Math.floor((Ht - top + GR) / (CH + GR)))
+    const E = C.epCell ? [C.epCell, ...cs.filter((c) => c.kind === 'brk')] : []
+    const Oc = cs.filter((c) => !E.includes(c))
+    let k = 2
+    while (k < cs.length && Math.ceil(Oc.length / k) + Math.ceil(E.length / k) > Rfit) k++
+    const rO = Math.ceil(Oc.length / k)
+    const at = new Map([...Oc.map((c, i) => [c, [i % k, Math.floor(i / k)]]), ...E.map((c, j) => [c, [j % k, rO + Math.floor(j / k)]])])
+    return { k, R: rO + Math.ceil(E.length / k), at }
+  }
   function finishVpc (v, C, FR, bottom, empty) {
-    const { Lo, rightCells, nLanes } = C
+    const { Lo, rightCells } = C
+    const grid = rightGrid(C, bottom); C.grid = grid
+    // 접은 열에서는 IGW → 인터넷용 LB 선이 차선을 쓰지 않는다(위 띠 → 칸 틈 · `feedLines`) — 차선 = 서브넷 라우트 대상(포트 · 엔드포인트 · 피어링)만
+    const nLanes = grid ? C.rt.length : C.nLanes
     // 위 변 포트끼리는 20px(포트 원 r=9 — 10px 이면 TGW 둘·TGW+VGW 가 겹친다 · 검사 123). 포트 하나인 VPC 는 좌표 그대로
     const nP = C.portKeys.length
     const laneX = (k) => FR + 16 + 20 * Math.min(k, Math.max(nP - 1, 0)) + 10 * Math.max(0, k - Math.max(nP - 1, 0))
     const rightX = nLanes ? laneX(nLanes - 1) + 14 : FR + 12
     let ry = VPC_HDR + 14
-    for (const c of rightCells) { c.x = rightX; c.y = ry; ry += CH + 8; Lo.right.push(c); Lo.cells.push(c) }
-    let w = rightCells.length ? rightX + CW + 8 : nLanes ? laneX(nLanes - 1) + 16 : FR + 14
+    if (grid) {
+      for (const c of rightCells) { const [gc, gr] = grid.at.get(c); c.x = rightX + gc * (CW + GC); c.y = VPC_HDR + 14 + gr * (CH + GR); c.gc = gc; c.gr = gr; Lo.right.push(c); Lo.cells.push(c) }
+      ry = VPC_HDR + 14 + grid.R * (CH + GR) - GR + 8
+      Lo.grid = { k: grid.k, R: grid.R, x: rightX, y: VPC_HDR + 14 }
+    } else for (const c of rightCells) { c.x = rightX; c.y = ry; ry += CH + 8; Lo.right.push(c); Lo.cells.push(c) }
+    let w = rightCells.length ? rightX + (grid ? grid.k * CW + (grid.k - 1) * GC : CW) + 8 : nLanes ? laneX(nLanes - 1) + 16 : FR + 14; if (grid) w = Math.max(w, FR + tailW(C))   // 접어도 한 줄일 때 폭보다 좁아지지 않는다(§17.4 ① — 빠진 LB 차선만큼 좁아지면 계정이 좁아져 전역 줄이 더 꺾인다)
     let h = Math.max(bottom, ry - 8) + 14
     if (empty && !rightCells.length) { w = Math.max(w, 230); h = VPC_HDR + (C.igwIt ? 72 : 46); Lo.empty = empty }
     Lo.w = Math.max(w, 230); Lo.h = h; Lo.nameW = (v.ports.length ? laneX(0) - 14 : Lo.w - 12) - 38 - 18
@@ -2008,9 +2120,13 @@
   function feedLines (C, laneX) {
     const { Lo, feeds, rt } = C
     feeds.forEach((lb, j) => {
-      const c = Lo.right.find((x) => x.key === lb.id); const Xl = laneX(rt.length + j); const top = VPC_HDR + 6
-      Lo.lines.push({ a: Lo.igw.key, b: c.key, kind: 'route', arrow: true, pts: [[8, Lo.igw.cy - 10], [8, top], [Xl, top], [Xl, iconY(c)], [iconL(c), iconY(c)]],
-        det: () => ({ title: NT_T('인터넷 → 로드밸런서'), sub: NT_T('인터넷용 LB 의 서브넷이 이 IGW 로 나갑니다'), rows: [[NT_T('서브넷'), lb.subnets.map(subnetName).join('\n')]], secs: [] }) })
+      const c = Lo.right.find((x) => x.key === lb.id); const top = VPC_HDR + 6
+      const det = () => ({ title: NT_T('인터넷 → 로드밸런서'), sub: NT_T('인터넷용 LB 의 서브넷이 이 IGW 로 나갑니다'), rows: [[NT_T('서브넷'), lb.subnets.map(subnetName).join('\n')]], secs: [] })
+      // 접은 열(G · §17.4) — 위 띠(top)를 따라가다 칸 틈으로 내려가 LB 에 닿는다. 그 길은 LB → 대상 선의 길 찾기가 긋는다(`lbtLines` 「띠 선」) ·
+      //   여기 pts 는 길을 못 찾았을 때만 남는 곧은 끝(띠 → LB 위)
+      if (C.grid) { Lo.lines.push({ a: Lo.igw.key, b: c.key, kind: 'route', arrow: true, pts: [[8, Lo.igw.cy - 10], [8, top], [c.x + CW / 2, top], [c.x + CW / 2, iconY(c) - IC / 2 - 1]], det, band: { y: top, x0: 8 } }); return }
+      const Xl = laneX(rt.length + j)
+      Lo.lines.push({ a: Lo.igw.key, b: c.key, kind: 'route', arrow: true, pts: [[8, Lo.igw.cy - 10], [8, top], [Xl, top], [Xl, iconY(c)], [iconL(c), iconY(c)]], det })
     })
   }
   // IGW 도 칸이다 — 빼면 범례에 IGW 줄이 없고 서브넷 → IGW 선 정보창이 대상 이름 대신 원 id 를 쓴다(#45 리뷰)
@@ -2021,22 +2137,53 @@
     const azHdr = O.az ? AZ_HDR : 0
     const meas = new Map()
     for (const s of v.subnets) { const cells = subnetCells(s); const nc = Math.min(cells.length, 3); const nr = Math.ceil(cells.length / 3); meas.set(s.id, { cells, w: Math.max(168, 12 + nc * CW), h: cells.length ? SUB_HDR + nr * CH + 2 : 44 }) }
-    const ncol = Math.max(0, ...azs.map((a) => byAz.get(a).length))
-    const colW = [...Array(ncol)].map((_, c) => Math.max(...azs.map((a) => (byAz.get(a)[c] ? meas.get(byAz.get(a)[c].id).w : 0))))
+    // AZ 줄 접기(W · §17.1 · 사용자 승인 2026-12-02) — AZ 하나의 서브넷을 한 줄에 다 세우면 VPC 가 리전 스카이라인 첫 자리
+    //   (2100 − 왼쪽 여백)를 넘을 때만 한 줄에 놓는 서브넷 수 P 를 줄인다: 들어가는 가장 큰 P → 그 줄 수에서 고르게 ⌈n/⌈n/P⌉⌉.
+    //   P 는 모든 AZ 에 같다(열 폭이 줄마다 같아 AZ 상자 폭이 같다) · 줄마다 밑 틈(라우트 차선)이 따로 있다 · 넘지 않으면 지금과 바이트 그대로(AZ 하나 = 한 줄)
+    const nMax = Math.max(0, ...azs.map((a) => byAz.get(a).length))
+    const chunkAz = (P) => azs.flatMap((a) => { const l = byAz.get(a); const o = []; for (let i = 0; i < l.length; i += P) o.push({ a, list: l.slice(i, i + P), first: i === 0 }); return o })
+    const colWOf = (rs) => [...Array(Math.max(0, ...rs.map((r) => r.list.length)))].map((_, c) => Math.max(...rs.map((r) => (r.list[c] ? meas.get(r.list[c].id).w : 0))))
+    const vpcW = (cw) => GL + SP * 2 + cw.reduce((p, q) => p + q, 0) + SGAP * Math.max(0, cw.length - 1) + tailW(C)
+    const capW = MAXW - Math.max(X0, 16 + (igwIt && M.dflt.get(igwIt.id) ? INET_PAD : 0))
+    let rowsIn = chunkAz(Math.max(1, nMax)); let colW = colWOf(rowsIn)
+    if (nMax > 1 && vpcW(colW) > capW) {
+      let P = nMax - 1
+      while (P > 1 && vpcW(colWOf(chunkAz(P))) > capW) P--
+      const Pb = Math.ceil(nMax / Math.ceil(nMax / P))   // 같은 줄 수에서 고르게(11 + 1 이 아니라 6 + 6)
+      const wb = colWOf(chunkAz(Pb))
+      const pick = Pb < P && vpcW(wb) > capW ? P : Pb
+      rowsIn = chunkAz(pick); colW = colWOf(rowsIn)
+    }
+    const ncol = colW.length
     const colX = (c) => colW.slice(0, c).reduce((p, q) => p + q, 0) + c * SGAP
     const azW = SP * 2 + colX(ncol) - (ncol ? SGAP : 0)
-    const padB = 10 + 5 * (rt.length + 1)
+    // 서브넷 → 떨어진 칸의 NAT(§17.1 「서브넷 → NAT 선」 · 검사 130 · C1) — NAT 은 서브넷의 맨 끝 칸이라 오른쪽 변이 비어 있다. 바로 왼쪽 열에서 오는 선만 곧게 그
+    //   변으로 들어가고(같은 AZ 줄 = 가로 하나 · 다른 줄 = 두 열 사이 틈을 세로로), 나머지(두 열 이상 왼쪽 · 오른쪽 열)는 **AZ 줄 밑 띠의 NAT 차선**으로 돈다 —
+    //   서브넷 밑 변(왼쪽 16 + 6j) → 그 줄 밑 띠의 j 번째 NAT 차선(목적지 차선 밑 · 5px) → NAT 서브넷 오른쪽 틈 → NAT 높이 → NAT 오른쪽 변.
+    //   차선은 그 VPC 에서 이렇게 도는 NAT 마다 하나(id 순) · 띠는 둘째 차선부터 5px 씩 늘어난다(첫 차선은 띠의 남는 자리 — 없으면 바이트 그대로).
+    //   🔴 옛 판은 NAT 높이로 사이 칸을 가로질러 그 칸의 아이콘(RDS·EC2)을 지났다(고객 화면 3선 · 2026-12-02)
+    //   🔁 2026-12-02(W 접기와 합침) — 자리 = 접은 줄(`rowsIn`)의 줄·열이다(아래 칸 `sb.row`·`sb.col` 과 같은 자리) · 접지 않으면 줄 = AZ 라 옛 판과 같다
+    const at = new Map(); rowsIn.forEach((r, ri) => r.list.forEach((s, c) => at.set(s.id, { row: ri, col: c })))
+    const natFar = (s, t) => {
+      const it = M.items.get(t); if (!it || it.kind !== 'nat' || it.vpc !== v.id || it.subnets[0] === s.id) return false
+      const ns = at.get(it.subnets[0]); const me = at.get(s.id); return !!ns && !!me && (ns.col < me.col - 1 || ns.col > me.col)
+    }
+    const farN = [...new Set(v.subnets.flatMap((s) => [...s.exits].filter((t) => natFar(s, t))))].sort()
+    const padB = 10 + 5 * (rt.length + Math.max(1, farN.length))
     let y = VPC_HDR + 14
     const subPos = new Map(); const rows = []
-    for (const [ri, a] of azs.entries()) {
-      const list = byAz.get(a); const rh = Math.max(...list.map((s) => meas.get(s.id).h))
-      const box = { x: GL, y, w: azW, h: azHdr + rh + padB, az: a }; rows.push(box)
+    let box = null
+    for (const [ri, r] of rowsIn.entries()) {
+      const list = r.list; const rh = Math.max(...list.map((s) => meas.get(s.id).h))
+      if (r.first) { box = { x: GL, y, w: azW, h: azHdr, az: r.a }; rows.push(box) }
+      const top = box.y + box.h   // 이 줄의 위 = 그 AZ 상자에 지금까지 쌓은 것 밑(첫 줄 = AZ 이름 밑)
       list.forEach((s, c) => {
-        const m = meas.get(s.id); const sb = { s, x: GL + SP + colX(c), y: y + azHdr, w: colW[c], h: rh, col: c, row: ri, last: c === list.length - 1, bottom: y + azHdr + rh }
+        const m = meas.get(s.id); const sb = { s, x: GL + SP + colX(c), y: top, w: colW[c], h: rh, col: c, row: ri, last: c === list.length - 1, bottom: top + rh }
         m.cells.forEach((cell, i) => { cell.x = sb.x + 6 + (i % 3) * CW; cell.y = sb.y + SUB_HDR + Math.floor(i / 3) * CH; Lo.cells.push(cell) })
         sb.cells = m.cells; Lo.subs.push(sb); subPos.set(s.id, sb)
       })
-      y += box.h + 10
+      box.h += rh + padB
+      if (!rowsIn[ri + 1] || rowsIn[ri + 1].first) y = box.y + box.h + 10
     }
     if (O.az) Lo.azb = rows
     const laneX = finishVpc(v, C, GL + azW, azs.length ? y - 10 : VPC_HDR + 14, !azs.length && NT_T('서브넷 없음'))
@@ -2062,8 +2209,11 @@
           let pts
           if (ns && ns.s.id === s.id) continue // 자기 서브넷의 NAT 으로 가는 라우트는 없다(있으면 정보창)
           if (ns && ns.row === sb.row && ns.col === sb.col - 1) pts = [[sb.x, ny], [iconR(c), ny]]
-          else if (ns && ns.col < sb.col) pts = [[sb.x, sb.y + 14], [sb.x - SGAP / 2, sb.y + 14], [sb.x - SGAP / 2, ny], [iconR(c), ny]]
-          else pts = [[sb.x + sb.w, sb.y + 14], [sb.x + sb.w + SGAP / 2, sb.y + 14], [sb.x + sb.w + SGAP / 2, ny], [iconL(c), ny]]
+          else if (ns && ns.col === sb.col - 1) pts = [[sb.x, sb.y + 14], [sb.x - SGAP / 2, sb.y + 14], [sb.x - SGAP / 2, ny], [iconR(c), ny]]
+          else if (ns && natFar(s, t)) {
+            const j = farN.indexOf(t); const ex = sb.x + 16 + 6 * j; const yN = sb.bottom + 6 + 5 * (rt.length + 1 + j); const xg = ns.x + ns.w + SGAP / 2
+            pts = [[ex, sb.bottom], [ex, yN], [xg, yN], [xg, ny], [iconR(c), ny]]
+          } else pts = [[sb.x + sb.w, sb.y + 14], [sb.x + sb.w + SGAP / 2, sb.y + 14], [sb.x + sb.w + SGAP / 2, ny], [iconL(c), ny]]
           add(s.id, t, s.id, c.key, pts, rdet(s.id, c.key))
         } else {
           const tk = tgtOf(v, t, epCell); if (!tk) continue
@@ -2154,8 +2304,55 @@
 
   // 전역 줄 → VPC 안 선(CloudFront 원본 · Route 53 별칭 · Global Accelerator · Cloud WAN)이 닿는 리전 — Cloud WAN 은 아이콘이 아니라 VPC 위 변 포트로 간다(2.11.0 · §17.39)
   const cfoRegion = (p) => (p.cwan ? (M.vpcs.get((M.ports.get(p.lb) || {}).vpc) || {}).region : (M.items.get(p.lb) || {}).region)
-  // cap = 리전 자원 줄의 폭 상한(§17.1 「줄 묶음」 · 아래 `layoutRegs`) · pre = 같은 리전의 1차 배치(VPC 배치를 다시 하지 않는다 — 결과는 같다)
-  function layoutRegion (ai, rn, cap = MAXW + 36, pre = null) {
+  const cfoVpc = (p) => (p.cwan ? (M.ports.get(p.lb) || {}).vpc : (M.items.get(p.lb) || {}).vpc)
+  // VPC 스카이라인(§17.1) — 폭 상한 cap 안에서 가장 위 · 같으면 가장 왼쪽 자리에 차례로 놓는다(첫 자리는 상한을 넘어도 놓는다 — 넓은 VPC 는 제 줄에 혼자 선다).
+  //   자리만 돌려주는 순수 함수다 — 리전 스카이라인 폭(E1)이 폭마다 놓아 본다
+  const skyPos = (lays, y0, cap) => {
+    const X = []; const Y = []
+    for (let i = 0; i < lays.length; i++) {
+      const L = lays[i]; const x0 = Math.max(X0, 16 + L.padL); let bx = 0; let by = Infinity
+      for (let c = -1; c < i; c++) {
+        const x = c < 0 ? x0 : X[c] + lays[c].w + GXV + L.padL
+        if (x > x0 && x + L.w > cap) continue
+        let y = y0
+        for (let j = 0; j < i; j++) if (X[j] - lays[j].padL < x + L.w + GXV && x - L.padL < X[j] + lays[j].w + GXV) y = Math.max(y, Y[j] + lays[j].h + GYV)
+        if (y < by || (y === by && x < bx)) { bx = x; by = y }
+      }
+      X.push(bx); Y.push(by)
+    }
+    return { X, Y }
+  }
+  // 넓힌 리전(§17.45 E1)은 VPC 를 **줄 맞춰** 놓는다 — 차례대로 왼→오, 다음 VPC 가 폭을 넘으면 새 줄(줄 위 = 윗줄의 가장 낮은 밑 + 40). 스카이라인은 낮은 VPC 밑의 빈 곳을 메우므로 줄
+  //   경계가 들쭉날쭉하다 — 한 줄에 VPC 가 많아지면 아랫줄 VPC 위 틈으로 가는 선(CloudFront 원본 · Cloud WAN …)이 윗줄의 긴 VPC 안을 가로지른다(합성 행렬 M1 실측 · 남의 VPC 틀 0 → 5~7)
+  const shelfPos = (lays, y0, cap) => {
+    const X = []; const Y = []; let top = y0; let bot = y0; let cur = null
+    for (const L of lays) {
+      const x0 = Math.max(X0, 16 + L.padL); let x = cur === null ? x0 : cur + GXV + L.padL
+      if (cur !== null && x + L.w > cap) { top = bot + GYV; x = x0 }
+      X.push(x); Y.push(top); cur = x + L.w; bot = Math.max(bot, top + L.h)
+    }
+    return { X, Y }
+  }
+  const vpcPos = (lays, y0, cap) => (cap > MAXW ? shelfPos(lays, y0, cap) : skyPos(lays, y0, cap))
+  // 리전 상자의 「화면 맞춤」 배율(기준 화면 1600×1000 · 100% 상한) — 폭 = VPC 오른쪽 끝 + 36(최소 420) · 높이 = VPC 밑 + tail(40 + 피어링 차선)
+  const skyFit = (lays, y0, tail, cap) => {
+    const S = vpcPos(lays, y0, cap); let w = 0; let h = y0
+    lays.forEach((L, i) => { w = Math.max(w, S.X[i] + L.w); h = Math.max(h, S.Y[i] + L.h) })
+    return Math.min(1, REF_W / Math.max(w + 36, 420), REF_H / (h + tail))
+  }
+  // 리전 스카이라인 폭(§17.45 E1) — VPC 가 넷 이상인 리전만 2100 부터 100px 씩(상한 = 2100 의 3배 · VPC 를 한 줄에 다 세우는 폭에서 멈춘다 · 넓힌 폭은 줄 맞춤 `shelfPos`) 놓아 보고
+  //   리전 상자 배율이 가장 큰 폭(같으면 좁은 쪽)을 고른다 — 🔁 2100 의 리전 배율이 2/3 밑일 때만(✅ 2026-12-03 · 옛 「1.5배 이상」은 VPC 가 하나씩 늘 때 넓힘 ↔ 2100 을
+  //   되풀이했다 — 리뷰 F4) · 아니면 2100(옛 그림 바이트 그대로). 고른 폭은 가장 넓은 후보다 — 쓸지 · 얼마나 덜 넓힐지는 `pickRows` 가 그림 전체로 정한다
+  const skyCap = (lays, y0, tail) => {
+    if (lays.length < SKY_N) return MAXW
+    const f0 = skyFit(lays, y0, tail, MAXW); if (!(f0 < FIT_LOW - 1e-9)) return MAXW
+    const one = lays.reduce((t, L) => t + L.padL + L.w + GXV, X0)
+    let best = MAXW; let bf = f0
+    for (let c = MAXW + SKY_STEP; c <= SKY_MAX && c - SKY_STEP < one; c += SKY_STEP) { const f = skyFit(lays, y0, tail, c); if (f > bf + 1e-9) { bf = f; best = c } }
+    return best
+  }
+  // cap0 = 리전 자원 줄의 폭 상한(§17.1 「줄 묶음」 · 아래 `layoutRegs` · 없으면 그 리전 스카이라인 폭 + 36) · pre = 같은 리전의 1차 배치(VPC 배치를 다시 하지 않는다 — 결과는 같다)
+  function layoutRegion (ai, rn, cap0 = null, pre = null) {
     const peered = new Set([...M.peers.flatMap((p) => [p.a, p.b]), ...M.xpeers.map((p) => p.a)])
     const vs = [...M.vpcs.values()].filter((v) => v.region === rn.id)
     const lays = pre ? pre.lays : vs.map(layoutVpc).sort((a, b) => (b.v.ports.length > 0) - (a.v.ports.length > 0) || peered.has(a.v.id) - peered.has(b.v.id) || b.h - a.h || a.v.name.localeCompare(b.v.name))
@@ -2165,9 +2362,14 @@
     //   (VPN 없는 화면은 바이트 그대로) · 차선은 DX 게이트웨이 차선(REG_HDR+9+3i) 밑에서 시작한다
     // DX 길(🔁 2026-10-26 · DX 연결 → DXGW · DXGW → VGW)도 리전 머리 밑 DX 차선(TGW ↔ DXGW 다음 번호)을 쓴다 — 이 리전에서 출발하는 것만 센다(없으면 바이트 그대로)
     R.dxlN = M.dxl.filter((p) => { const h = M.hubs.get(p.hub); const g = M.globs.get(p.dxgw); return h && g && h.acct === g.acct && h.region === rn.id }).length
-    R.vpnBase = REG_HDR + Math.max(14, 12 + 3 * (M.dxtgw.length + R.dxlN))
+    // 🆕 격자 계정(§17.45)의 리전 머리 차선 = 그 격자 줄의 TGW 피어링·스텁 선 끝마다 3px(머리 + 6 부터 · 줄의 리전들이 한 번호표를 같이 쓴다 — 같은 줄 리전 둘의 선이
+    //   리전 사이 틈에서 한 높이로 포개졌다 · 리뷰 F2) → 둘째 차선부터 DX · VPN 차선과 자원 줄을 그만큼 내린다(줄의 리전이 다 같은 만큼). 세로 쌓기 계정 = 옛 판 그대로(한 높이)
+    { const k = GRID.get(ai) || 1; const rs = M.regs.get(ai) || []; const i = rs.indexOf(rn); const r0 = Math.floor(i / k) * k
+      const ends = (id) => [...M.tgwPeers, ...M.stubLines].reduce((t, p) => t + [p.a, p.b].filter((h) => (M.hubs.get(h) || {}).region === id).length, 0)
+      R.hpX = k > 1 && i >= 0 ? 3 * Math.max(0, rs.slice(r0, r0 + k).reduce((t, x) => t + ends(x.id), 0) - 1) : 0 }
+    R.vpnBase = REG_HDR + R.hpX + Math.max(14, 12 + 3 * (M.dxtgw.length + R.dxlN))
     R.vpnN = M.vpnl.filter((l) => (M.hubs.get(l.a) || {}).region === rn.id).length
-    const hubTop = R.vpnN ? R.vpnBase + 5 * (R.vpnN - 1) + 9 : R.dxlN ? REG_HDR + 14 + 3 * (M.dxtgw.length + R.dxlN) : REG_HDR + 14
+    const hubTop = R.vpnN ? R.vpnBase + 5 * (R.vpnN - 1) + 9 : R.dxlN ? REG_HDR + R.hpX + 14 + 3 * (M.dxtgw.length + R.dxlN) : REG_HDR + R.hpX + 14
     R.hubTop = hubTop
     // 어태치먼트 차선(§17.1 · #75) — 선마다 제 가로 차선. 들어오는 선(다른 계정·리전 VPC → 이 리전 TGW) · 이 리전 선 · 나가는 선
     //   (이 리전 VPC → 다른 리전 상자의 TGW) 을 한 묶음으로 센다. 셋 이하면 맨 아래 차선 = 옛 채널(hubTop + HH + 16) 그대로 · 맨 위 = TGW 줄 밑 8px(그 위 4px 는 CloudFront 원본 선 자리) · 넷부터 VPC 를 4px 씩 내린다
@@ -2183,28 +2385,52 @@
     //   모자라면 그만큼 VPC 를 내린다(어태치먼트 「넷부터 4px」와 같은 처분 · 모자라지 않으면 바이트 그대로) — 🔴 lbt 픽스처 2.8.0 실측: 다섯째 선이
     //   차선이 없어 리전 머리 차선으로 올라갔고 VPC 오른쪽으로 내려오다 VGW 아이콘을 지났다(검사 130)
     //   바닥 = 리전 줄 아이콘 밑 · LB → 리전 줄 자원(Lambda) 선이 있으면 그 차선 묶음 밑(`lbtLines` 「hub」 = 아이콘 밑 6px · 선마다 3px) + 4px
-    const nC = hubs.length ? M.cfo.filter((p) => cfoRegion(p) === rn.id).length : 0
+    //   🆕 자원 줄이 없는 리전(2026-12-02 · A3) — 그 틈이 곧 리전 머리 밑이다: 선마다 그 틈의 차선 하나(아랫줄 VPC 로 가는 선의 「머리 밑」 후보도 이 차선 — 아래 `M.cfo`)를
+    //   맨 위 차선이 리전 머리 차선 자리(머리 − 4 · 리전 이름 글자 밑)에 닿을 때까지 위로 쌓고 모자라면 VPC 를 내린다. 🔴 옛 판은 내리지 않아 선 둘째부터 리전 이름 글자를,
+    //   열 몇째부터 리전 틀 위 전역 줄을 지났다(`min` 3선 · 저장소 재현 40선)
+    //   + 옆 계정과 서로의 LB 를 원본으로 둔 선(같은 계정 사이 틈을 서로 반대로 지난다) — 반대쪽 선이 같은 높이 차선을 먼저 쓰면 다음 차선으로 밀린다(아래 `M.cfo` 의
+    //   `free`) → 이 리전으로 그 틈을 지나 들어오는 선이 있으면 반대쪽으로 지나는 선 수만큼 더 잡는다(서로 원본이 아니면 0 — 그림 그대로)
+    const ao = (a) => M.accts.indexOf(a); const cfA = (p) => (M.globs.get(p.cf) || {}).acct; const tgA = (p) => (M.vpcs.get(cfoVpc(p)) || {}).acct
+    const inX = M.cfo.filter((p) => cfoRegion(p) === rn.id && cfA(p) !== tgA(p))
+    const xEx = (inX.some((p) => ao(cfA(p)) > ao(ai)) ? M.cfo.filter((p) => ao(cfA(p)) <= ao(ai) && ao(tgA(p)) > ao(ai)).length : 0) +
+      (inX.some((p) => ao(cfA(p)) < ao(ai)) ? M.cfo.filter((p) => ao(cfA(p)) >= ao(ai) && ao(tgA(p)) < ao(ai)).length : 0)
+    const nE = M.cfo.filter((p) => cfoRegion(p) === rn.id).length + xEx
+    const nC = hubs.length ? nE : 0
     const nH = M.lbt.filter((p) => p.id && (M.hubs.get(p.id) || {}).region === rn.id).length + M.vlk.filter((p) => (M.hubs.get(p.api) || {}).region === rn.id).length +
       M.ltg.filter((p) => (M.hubs.get(p.svc) || {}).region === rn.id).length + M.wfl.filter((p) => (M.hubs.get(p.waf) || {}).region === rn.id).length
+    R.lbtN = nH   // 리전 줄 밑 LB 차선 수(`lbtLines` 「hub」 · 틈 길이 그 차선을 가로로 타지 않는다 — `gapRouter`)
     const cFloor = nH ? hubTop + IC + 6 + 3 * (nH - 1) + 4 : hubTop + HH + 2
-    const cX = nC ? Math.max(0, cFloor - ((nA > 1 ? aBase0 - 4 : y00 - 22) - 4 * (nC - 1))) : 0
+    const cX = nC ? Math.max(0, cFloor - ((nA > 1 ? aBase0 - 4 : y00 - 22) - 4 * (nC - 1)))
+      : !hubs.length && nE ? Math.max(0, REG_HDR - 4 - ((nA > 1 ? aBase0 - 4 : y00 - 22) - 4 * (nE - 1))) : 0
     const aBase = aBase0 + cX; const y0 = y00 + cX
-    const GYV = 40; const placed = []
-    for (const L of lays) {
-      let best = null
-      // 인터넷 칸이 있는 VPC 는 왼쪽 INET_PAD 까지 차지한다(§17.24) — 리전 틀 안 · 옆 VPC 와 GXV 띄움
-      const x0 = Math.max(X0, 16 + L.padL)
-      for (const x of [x0, ...placed.map((r) => r.X + r.w + GXV + L.padL)]) {
-        if (x > x0 && x + L.w > MAXW) continue
-        const y = Math.max(y0, ...placed.filter((r) => r.X - r.padL < x + L.w + GXV && x - L.padL < r.X + r.w + GXV).map((r) => r.Y + r.h + GYV))
-        if (!best || y < best.y || (y === best.y && x < best.x)) best = { x, y }
+    // 「리전 머리 밑」 차선(§17.31 · A3) = 자원 줄이 있는 리전만 따로 센다(머리 − 4 부터 3px 씩 · 고른 선만 쓴다 — 아래 `M.cfo`) · 없는 리전은 맨 윗줄 VPC 위 틈의 차선이 그것이다
+    R.hubN = hubs.length
+    // 피어링 점선 = 점선마다 제 가로 차선(§17.1 · 한 차선을 같이 타면 두 피어링이 한 줄로 포개진다) → 차선 수만큼 리전 상자를 늘린다(아래 R.h) ·
+    //   스카이라인 폭을 고를 때도 이 높이로 잰다(폭과 무관하다)
+    const vin = new Set(lays.map((L) => L.v.id)); R.peerN = M.peers.filter((p) => vin.has(p.a) || vin.has(p.b)).length; const PL = PEER_LANE * Math.max(0, R.peerN - 1)
+    // 인터넷 칸이 있는 VPC 는 왼쪽 INET_PAD 까지 차지한다(§17.24) — 리전 틀 안 · 옆 VPC 와 GXV 띄움(`skyPos`)
+    // 리전 스카이라인 폭(§17.45 E1) — `pickRows` 의 한 벌(두 체크박스 다 켬)이 정하고 그 뒤 배치는 같은 폭을 쓴다(체크박스로 바뀌지 않는다)
+    if (!SKY.has(rn.id)) SKY.set(rn.id, skyCap(lays, y0, 40 + PL))
+    const capS = SKY.get(rn.id); R.capS = capS
+    const cap = cap0 ?? capS + 36
+    { const S = vpcPos(lays, y0, capS); lays.forEach((L, i) => { L.X = S.X[i]; L.Y = S.Y[i] }) }
+    // 아랫줄 VPC 위 틈(§17.31 「차선」 · A3) — 그 줄(같은 위 변 높이)의 VPC 로 오는 원본·별칭 선마다 4px 차선(VPC 위 22 부터 위로). 맨 위 차선은 위 VPC 밑 변과
+    //   12px 띄운다(밑 변의 피어링 포트 원 반지름 9). 틈(GYV 40)이 모자라면 **그 줄과 그 밑의 VPC 를** 모자란 만큼 내린다 — 위 VPC 와의 틈만 커지고 겹침은 생기지 않는다
+    //   (내려가는 VPC 는 모두 그 줄 높이 이상에 있다). 맨 윗줄은 위 `cX` 가 잡는다 · 선이 둘 이하면 그림 그대로
+    //   🔴 옛 판은 내리지 않았다 — 고객 화면의 한 줄에 선 24개가 몰려 차선이 114px 위 VPC 안 이름표·엔드포인트 아이콘을 지났다(검사 130 실측 2026-12-02)
+    if (nE) {
+      const nIn = new Map(); for (const p of M.cfo) if (cfoRegion(p) === rn.id) { const v = cfoVpc(p); nIn.set(v, (nIn.get(v) || 0) + 1) }
+      const xIn = new Set(inX.map(cfoVpc))   // 계정 사이 틈으로 들어오는 선이 닿는 VPC — 그 줄은 반대쪽 선 수(`xEx`)만큼 더 잡는다
+      const ys = [...new Set(lays.map((L) => L.Y).filter((y) => y > y0))].sort((a, b) => a - b)
+      const sh = new Map(); let acc = 0
+      for (const y of ys) {
+        const row = lays.filter((L) => L.Y === y); const n = row.reduce((t, L) => t + (nIn.get(L.v.id) || 0), 0) + (row.some((L) => xIn.has(L.v.id)) ? xEx : 0)
+        acc += n ? Math.max(0, 22 + 4 * (n - 1) + 12 - GYV) : 0; sh.set(y, acc)
       }
-      L.X = best.x; L.Y = best.y; placed.push(L)
+      if (acc) for (const L of lays) if (L.Y > y0) L.Y += sh.get(L.Y)
     }
     const bottom = Math.max(y0, ...lays.map((L) => L.Y + L.h))
     R.contentBottom = bottom
-    // 피어링 점선 = 점선마다 제 가로 차선(§17.1 · 한 차선을 같이 타면 두 피어링이 한 줄로 포개진다) → 차선 수만큼 리전 상자를 늘린다
-    const vin = new Set(lays.map((L) => L.v.id)); R.peerN = M.peers.filter((p) => vin.has(p.a) || vin.has(p.b)).length; const PL = PEER_LANE * Math.max(0, R.peerN - 1)
     R.peerPL = PL
     R.w = Math.max(Math.max(0, ...lays.map((L) => L.X + L.w)) + 36, 420); R.h = bottom + 40 + PL
     // 범위 밖 피어 VPC(§17.1) — 리전 상자 밑줄. 범위 안 VPC 가운데 밑에서 시작해 겹치지 않게 오른쪽으로 민다
@@ -2302,7 +2528,7 @@
   function glyph (kind, cx, cy, col, dim, sub) {
     const st = `stroke="${col}" fill="none" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"`
     const T = (s) => `<g transform="translate(${P2(cx)},${P2(cy)})"${dim === true ? ' opacity=".35"' : ''}>${s}</g>`
-    const sq = (k) => T(`<rect x="-18" y="-18" width="36" height="36" fill="${col}"/><use href="#aw-o-${k}" data-off="${k}" transform="scale(.45) translate(-40,-40)" fill="#fff"/>`)
+    const sq = (k) => T(`<rect x="-18" y="-18" width="36" height="36" fill="${col}"/><use href="#aw-o-${k}" data-off="${k}" transform="scale(.45) translate(-40,-40)" fill="${dim === 'ghost' ? '#fff' : DK.sqFg}"/>`)
     switch (kind) {
       case 'ec2': case 'ecs': case 'rds': case 'nat': case 'vpce': return T(offG(kind, col))
       // Bedrock 엔드포인트(§17.32) — VPC 엔드포인트 공식 모양 + 오른쪽 위 네 갈래 별(손그림 표시 · Bedrock 공식 경로가 덱 사본에 없다)
@@ -2361,7 +2587,7 @@
     if (c.agg) g += glyph(c.kind, cx + 5, cy - 5, col, true, c.lb)
     g += glyph(c.kind, cx, cy, col, c.ghost ? 'ghost' : false, c.lb)
     if (c.off) g = `<g opacity=".4">${g}</g>`
-    const f1 = c.off ? '#6e7681' : '#c9d1d9'
+    const f1 = c.off ? DK.dimText : '#c9d1d9'
     let hit, lab
     if (mode === 'right') {
       hit = { x: cx - IC / 2 - 2, y: cy - IC / 2 - 2, w: HW, h: IC + 4 }
@@ -2394,51 +2620,152 @@
   // ======================================================================== 배치 한 벌
   // snl·azl = 서브넷·AZ 이름표 자리(LB → 대상 선이 피한다 · §17.27) · chips = 선 칩(그 선의 `l.chip` 과 같은 것 — 배지가 피한다)
   const newB = () => ({ inet: new Map(), det: new Map(), icon: new Map(), rect: new Map(), vis: new Map(), col: new Map(), lines: [], labels: [], boxes: new Map(), cellOf: new Map(), cellKind: new Map(), cellL: new Map(), cellIds: new Map(), frames: [],
-    snl: new Map(), azl: new Map(), vnl: [], chips: [], agg: new Map(), mem: new Map() })
+    snl: new Map(), azl: new Map(), vnl: [], chips: [], agg: new Map(), mem: new Map(), gRow: new Map(), band: [] })
   // 🔴 전역 줄 아이콘은 x=250 부터 — 윗줄 계정에서 내려오는 선이 이 계정 왼쪽 여백(틈 차선이 넘친 것)으로 내려온다.
   //    왼쪽부터 채우면 30계정 화면에서 TGW 피어링 선 4개가 CloudFront 를 지난다(검사 130 · 2026-09-30 실측)
-  const GLOB_H = 26 + HH + 16; const GLOB_X = 250; const GLOB_ROW = HH + 16
+  // 전역 틀 = 머리 26 + 줄마다 아이콘 36 + 밑 띠(줄 사이 24 · 마지막 줄 밑 22 — 차선이 넘치면 그 띠만 늘린다 · `globGeo`)
+  const GLOB_X = 250; const GLOB_ROW = HH + 16
   const globsOf = (a) => [...M.globs.values()].filter((g) => g.acct === a)
   // 전역 줄은 계정 폭(= 리전 폭)을 넘으면 다음 줄로 내린다 — 폭을 늘리면 옆 계정이 밀린다(§17.1)
   const globPer = (w) => Math.max(1, Math.floor((w - GLOB_X - 16 + 16) / (HW + 16)))
   // 전역 줄의 칸 — 줄 묶음(§17.1)을 거친 것(묶음 = `{ kind, members }` · 그 종류의 첫 멤버 자리 · 나머지 순서는 그대로)
   const globRow = (a) => { const gs = globsOf(a); const lg = lineGroups(gs, (g) => LINE_GLOB.has(g.kind)); return gs.filter((g) => { const x = lg.of.get(g.id); return !x || x.members[0] === g }).map((g) => lg.of.get(g.id) || g) }
-  const globH = (a, w) => { const n = globRow(a).length; return n ? GLOB_H + (Math.ceil(n / globPer(w)) - 1) * GLOB_ROW : 0 }
+  // 전역 줄 띠(§17.1 「전역 줄 밑 띠」 · 검사 130) — 아이콘 줄마다 그 밑 띠에 **그 줄 아이콘에서 나가는** 선(DX 게이트웨이 → TGW · DX 연결 · CloudFront 원본 · Route 53 별칭 ·
+  //   Global Accelerator · Cloud WAN)이 선마다 4px 차선(아이콘 밑 8 부터)을 쓰고, 그 띠 바닥에서는 **다음 줄** 아이콘 위로 들어가는 WAF 보호 선 차선(아이콘 위 5 부터
+  //   3px · 여섯째부터 같은 차선)이 올라온다. 띠 = 줄 사이 틈 24(옛 GLOB_ROW − IC) — 차선이 다 안 들어가면 **그 띠만** 늘린다(4px 띄움 · 다음 줄 아이콘 위 4px).
+  //   마지막 줄 밑 = 전역 틀 밑 22 + 첫 리전까지 틈 22 — 차선이 리전 틀 6px 위까지 다 안 들어가면 그 틈을 늘린다. 차선을 세는 곳(아래 `build` 의 `gLane`)과 같은 표로 센다
+  //   🔴 옛 판은 계정마다 한 번호로 셌다(전역 DX 수 + 계정의 DX 연결 수 + 원본 선 순번) — 줄이 여럿이면 아랫줄 선일수록 차선이 깊어졌고(고객 화면 40선 = 172px)
+  //   띠는 24 그대로라 다음 줄 CloudFront·WAF 아이콘과 리전 머리를 지났다(검사 130 실측 2026-12-02 · 띠가 넘친 것 53/79)
+  const globGeo = (a, w) => {
+    const cells = globRow(a); const n = cells.length; if (!n) return { h: 0, tail: 0, top: [], per: 1, rowOf: new Map(), dn: 0 }
+    const per = globPer(w); const R = Math.ceil(n / per); const rowOf = new Map()
+    cells.forEach((c, i) => { for (const id of c.members ? c.members.map((x) => x.id) : [c.id]) rowOf.set(id, Math.floor(i / per)) })
+    const dn = new Array(R).fill(0); const up = new Array(R).fill(0)
+    const mine = (id) => { const g = M.globs.get(id); return g && g.acct === a && rowOf.has(id) }
+    for (const p of M.dxtgw) if (mine(p.dxgw)) dn[rowOf.get(p.dxgw)]++
+    for (const p of M.dxl) { const H = M.hubs.get(p.hub); if (H && mine(p.dxgw) && H.acct === a) dn[rowOf.get(p.dxgw)]++ }
+    for (const p of M.cfo) if (mine(p.cf)) dn[rowOf.get(p.cf)]++
+    for (const p of M.wfg) if (mine(p.waf) && mine(p.id)) { const r1 = rowOf.get(p.waf); const r2 = rowOf.get(p.id); up[r1]++; if (r2 !== r1) up[r2]++ }
+    const top = [28]
+    for (let r = 0; r + 1 < R; r++) {
+      const w6 = Math.min(up[r + 1], 6)
+      const gap = Math.max(GLOB_ROW - IC, dn[r] ? 4 * dn[r] + 8 + (w6 ? 3 * w6 + 2 : 0) : 0)
+      top.push(top[r] + IC + gap)
+    }
+    const h = top[R - 1] + IC + 22
+    return { h, tail: Math.max(22, 4 * dn[R - 1] + 4 + 6 - 22), top, per, rowOf, dn: dn[R - 1] }   // dn = 마지막 줄 밑 띠의 차선 수(격자 계정의 첫 줄 위 틈이 그 밑에 선다 · `acctGeo`)
+  }
+  // 계정 왼쪽 틈(§17.1 「계정 안 왼쪽 틈」 · 검사 130) — 그 계정의 리전 사이·전역 줄 → 리전 선(같은 계정 TGW 피어링 · DX 선 · 원본·별칭 선 …)이 선마다 6px 세로 차선
+  //   (틀 안 10 부터)을 탄다. 틈 = 48(AG) — 차선이 리전 틀 6px 앞까지 다 안 들어가면 **그 계정만** 틈을 넓힌다(옆 계정·리전 폭은 그대로).
+  //   🔴 옛 판은 48 고정이었다 — 고객 화면 41선이 256px 까지 나가 리전 안 인터넷 칸·IGW 를 지났다(검사 130 실측 2026-12-02)
+  const leftNeed = (a) => {
+    let n = 0
+    for (const p of [...M.tgwPeers, ...M.stubLines]) { const A = M.hubs.get(p.a); const Bh = M.hubs.get(p.b); if (A && Bh && A.acct === a && Bh.acct === a && A.region !== Bh.region) n++ }
+    for (const p of M.dxtgw) if ((M.hubs.get(p.tgw) || {}).acct === a) n++
+    for (const p of M.dxl) { const H = M.hubs.get(p.hub); const G = M.globs.get(p.dxgw); if (H && G && H.acct === a && G.acct === a) n++ }
+    for (const p of M.cfo) { const G = M.globs.get(p.cf); const it = p.cwan ? M.vpcs.get((M.ports.get(p.lb) || {}).vpc) : M.items.get(p.lb); if (G && it && G.acct === a && it.acct === a) n++ }
+    for (const P of M.ports.values()) { const h = M.hubs.get(P.tgw); if (h && h.acct === a && P.acct === a && !P.cwan && (M.vpcs.get(P.vpc) || {}).region !== h.region) n++ }
+    // 같은 계정 다른 리전의 VPC 피어링(§17.45) — 리전 내용 밑 차선 → 이 틈 → 상대 리전 차선(옛 판은 상대 VPC 밑까지 곧게 내려가 사이 리전을 지났다)
+    for (const p of M.peers) { const A = M.vpcs.get(p.a); const Bv = M.vpcs.get(p.b); if (A && Bv && A.acct === a && Bv.acct === a && A.region !== Bv.region) n++ }
+    return n
+  }
+  // 계정 안 왼쪽 틈 — 격자 계정(§17.45)은 그 틈을 지나는 선만 센다(같은 0 열끼리 · 전역 줄 ↔ 리전 · `gNeed`)
+  const agOf = (a) => Math.max(AG, 10 + 6 * ((GRID.get(a) || 1) > 1 ? gNeed(a).v[0] : leftNeed(a)))
+  // 격자 계정 안 두 리전 사이 길의 틈(§17.45) — e = 나가는 세로 틈 · n = 들어가는 세로 틈(세로 틈 c = c 열 왼쪽 · 0 = 계정 안 왼쪽 틈) ·
+  //   h = 지나는 가로 틈(r = r 줄 위 · 줄 수 = 마지막 줄 밑 · e == n 이면 null — 그 틈을 세로로 곧게). 상대가 오른쪽 열이면 오른쪽 틈으로 나가고 그 리전의 왼쪽 틈으로 들어간다 ·
+  //   low = 리전 내용 밑 차선 선(VPC 피어링) — 가로 틈 = 위 줄의 밑 틈 · 아니면(리전 머리 밑 차선 선) 아래 줄의 위 틈 · 같은 줄 = 그 줄 위(밑) 틈
+  const xPlan = (c1, r1, c2, r2, low) => {
+    const e = c2 > c1 ? c1 + 1 : c1; const n = c2 > c1 ? c2 : c2 < c1 ? c2 + 1 : c2
+    return e === n ? { e, n, h: null } : { e, n, h: low ? Math.min(r1, r2) + 1 : Math.max(r1, r2) }
+  }
+  // 격자 계정의 틈 차선 수(§17.45) — 그리는 쪽(`build` 의 inAcct · toLeft · xAcross)과 같은 규칙으로 센다: v[c] = 세로 틈 c · h[r] = r 줄 위 가로 틈(마지막 + 1 = 마지막 줄 밑).
+  //   모델에서 센다(아이콘이 없어 못 긋는 선도 센다 — 틈이 넉넉할 뿐 넘치지 않는다)
+  const gNeed = (a) => {
+    if (GNEED.has(a)) return GNEED.get(a)
+    const k = GRID.get(a) || 1; const rs = M.regs.get(a) || []; const n = rs.length; const nr = Math.ceil(n / k)
+    const v = new Array(k).fill(0); const h = new Array(nr + 1).fill(0)
+    const at = new Map(rs.map((rn, i) => [rn.id, { c: i % k, r: Math.floor(i / k), i }]))
+    const pair = (x, y, low) => { const A = at.get(x); const Q = at.get(y); if (!A || !Q) return; const p = xPlan(A.c, A.r, Q.c, Q.r, low); v[p.e]++; if (p.h !== null) { h[p.h]++; v[p.n]++ } }
+    const glob = (x) => { const A = at.get(x); if (!A) return; v[0]++; if (A.c) { h[A.r]++; v[A.c]++ } }
+    const outR = (x, low) => { const A = at.get(x); if (A && A.c < k - 1 && A.i + 1 < n) { v[A.c + 1]++; h[low ? A.r + 1 : A.r]++ } }
+    const inL = (x, low) => { const A = at.get(x); if (A && A.c) { h[low ? A.r + 1 : A.r]++; v[A.c]++ } }
+    const ao = (x) => M.accts.indexOf(x)
+    // (계정, 리전) 둘 — 계정 순서 앞이 나가는 쪽(계정 사이 길 `across` 는 앞 계정의 오른쪽 틈에서 시작한다)
+    const two = (aA, xA, aB, xB, low) => {
+      if (ao(aA) > ao(aB)) [aA, xA, aB, xB] = [aB, xB, aA, xA]
+      if (aA === a && aB === a) { if (xA !== xB) pair(xA, xB, low) } else if (aA === a) outR(xA, low); else if (aB === a) inL(xB, low)
+    }
+    for (const p of [...M.tgwPeers, ...M.stubLines]) { const A = M.hubs.get(p.a); const Bh = M.hubs.get(p.b); if (A && Bh) two(A.acct, A.region, Bh.acct, Bh.region, false) }
+    for (const p of M.peers) { const A = M.vpcs.get(p.a); const Bv = M.vpcs.get(p.b); if (A && Bv) two(A.acct, A.region, Bv.acct, Bv.region, true) }
+    for (const p of M.dxtgw) { const T = M.hubs.get(p.tgw); if (T && T.acct === a) glob(T.region) }
+    for (const p of M.dxl) { const H = M.hubs.get(p.hub); const G = M.globs.get(p.dxgw); if (H && G && H.acct === a && G.acct === a) glob(H.region) }
+    for (const p of M.cfo) {
+      const G = M.globs.get(p.cf); const V = M.vpcs.get(cfoVpc(p)); if (!G || !V || V.acct !== a) continue
+      if (G.acct === a) glob(V.region); else if (ao(G.acct) < ao(a)) inL(V.region, false); else outR(V.region, false)
+    }
+    for (const P of M.ports.values()) {
+      if (P.cwan) continue
+      const T = M.hubs.get(P.tgw); const V = M.vpcs.get(P.vpc); if (T && V && T.region !== V.region) two(V.acct, V.region, T.acct, T.region, false)
+    }
+    const out = { v, h }; GNEED.set(a, out); return out
+  }
   // 묶음 칸의 상자 노드 — 서브넷 묶음과 같은 모양(`aws-agg` · 멤버 = 묶인 자원 · 모니터링은 멤버 중 나쁜 쪽을 그린다)
   const aggNode = (c, parent) => ({ id: c.key, type: 'aws-agg', agg: true, parent_id: parent, region: ((M.hubs.get(c.ids[0]) || M.globs.get(c.ids[0]) || {}).n || {}).region || null, members: c.ids.map((id) => ({ id })), attrs: {} })
-  const acctSize = (a, rs) => {
-    const rw = Math.max(420, ...rs.map((r) => r.w)); const w = AG + rw + 24
-    const h = TOP + (globsOf(a).length ? globH(a, rw) + 22 : 0) + rs.reduce((t, R) => t + R.h + 24, 0) + (rs.length ? 0 : 60)
-    return { w, h }
+  // 계정 맨 위 → 첫 리전 위 변(전역 줄이 있으면 그 틀 + 밑 틈 — 마지막 줄 차선이 넘치면 틈이 늘어난다)
+  const globSpan = (a, w) => { if (!globsOf(a).length) return 0; const g = globGeo(a, w); return g.h + g.tail }
+  // 계정 안 리전 격자(§17.45 E2) — 리전이 넷 이상인 계정만. 한 줄 리전 수 k = 기준 화면에서 계정 상자 「화면 맞춤」 배율(100% 상한)이 가장 커지는 수(같으면 큰 k) ·
+  //   🔁 세로 한 줄(k = 1)의 계정 배율이 2/3 밑이고 그보다 클 때만(✅ 2026-12-03 · E1 과 같은 절대 문턱 · 가장 큰 후보 — `pickRows`) · 치수 = 열 폭(그 열에서 가장 넓은 리전 · 최소 420) 합 + 열 사이 24 · 줄 높이(그 줄에서
+  //   가장 높은 리전) + 24 씩 · 전역 줄은 격자 폭으로 줄을 바꾼다 — 차선 틈은 k 를 고른 뒤에 넓힌다(`acctGeo`)
+  const gridK = (a, rs) => {
+    const n = rs.length; if (n < GRID_N) return 1
+    const dims = (k) => {
+      const cw = [...Array(k)].map((_, c) => Math.max(420, ...rs.filter((_, i) => i % k === c).map((R) => R.w))); const gw = cw.reduce((t, x) => t + x, 0) + GV * (k - 1)
+      let h = TOP + globSpan(a, gw); for (let r = 0; r * k < n; r++) h += Math.max(...rs.slice(r * k, r * k + k).map((R) => R.h)) + 24
+      return { w: agOf(a) + gw + 24, h }
+    }
+    const cost = (k) => { const d = dims(k); return Math.min(1, REF_W / d.w, REF_H / d.h) }
+    if (!(cost(1) < FIT_LOW - 1e-9)) return 1
+    let best = 1; for (let k = n; k >= 2; k--) if (cost(k) > cost(best) + 1e-9) best = k
+    return best
   }
-  // 계정의 리전들 — 리전 자원 줄 상한 = 리전 폭 상한(VPC 스카이라인 2100 + 36)과 그 계정 리전들의 바탕 폭 중 큰 것(§17.1 「줄 묶음」).
-  //   1차는 기본 상한으로 놓고, 넘친 리전이 있는데 다른 리전이 더 넓으면(계정 상자는 가장 넓은 리전 폭이다) 그 폭으로 다시 놓는다 — 쓸 수 있는 폭을 남기지 않는다
-  const layoutRegs = (a) => {
-    const rs = (M.regs.get(a) || []).map((rn) => layoutRegion(a, rn))
-    const cap = Math.max(MAXW + 36, ...rs.map((R) => R.base))
-    return rs.map((R) => (R.overN && cap > MAXW + 36 ? layoutRegion(a, R.rn, cap, R) : R))
+  // 계정 상자와 그 안 리전 자리(계정 왼쪽 위 기준) — k = 1(세로 쌓기)은 옛 식 그대로(바이트 동일). 격자(§17.45):
+  //   열 c 의 x = 계정 안 왼쪽 틈 + 앞 열 폭·틈 합 · 열 사이 틈 = max(24, 차선 × 6 + 6) · 줄 사이 틈 = max(24, 차선 × 6 + 6) · 마지막 줄 밑 = max(24, 차선 × 6 + 6) ·
+  //   첫 줄 위 틈 = 전역 줄 띠 맨 아래 차선(없으면 전역 틀 · 전역 줄 없는 계정 = 계정 머리띠 밑 24)에서 6 띄워 차선이 다 들어가게 내린다
+  const acctGeo = (a, rs) => {
+    const k = GRID.get(a) || 1
+    if (k === 1) {
+      const rw = Math.max(420, ...rs.map((r) => r.w)); const pos = new Map(); let y = TOP + globSpan(a, rw)
+      rs.forEach((R, i) => { pos.set(R, { x: agOf(a), y, w: rw, c: 0, r: i, i }); y += R.h + 24 })
+      return { k, w: agOf(a) + rw + 24, h: y + (rs.length ? 0 : 60), gw: rw, pos }
+    }
+    const nd = gNeed(a); const n = rs.length; const nr = Math.ceil(n / k); const V0 = agOf(a)
+    const cw = [...Array(k)].map((_, c) => Math.max(420, ...rs.filter((_, i) => i % k === c).map((R) => R.w)))
+    const gv = [0, ...[...Array(k - 1)].map((_, j) => Math.max(GV, 6 * nd.v[j + 1] + 6))]
+    const cx = []; let x = V0; for (let c = 0; c < k; c++) { x += gv[c]; cx.push(x); x += cw[c] }
+    const gw = x - V0
+    const GG = globsOf(a).length ? globGeo(a, gw) : null; const n0 = nd.h[0]
+    const ex0 = !n0 ? 0 : GG ? Math.max(0, 6 * n0 + 6 - GG.tail + (GG.dn ? 4 * GG.dn - 18 : 0)) : Math.max(0, 6 * n0 + 30 - TOP)
+    const rh = [...Array(nr)].map((_, r) => Math.max(...rs.slice(r * k, r * k + k).map((R) => R.h)))
+    const ry = []; let y = TOP + (GG ? GG.h + GG.tail : 0) + ex0
+    for (let r = 0; r < nr; r++) { if (r) y += Math.max(24, 6 * nd.h[r] + 6); ry.push(y); y += rh[r] }
+    const bot = y
+    const pos = new Map(rs.map((R, i) => [R, { x: cx[i % k], y: ry[Math.floor(i / k)], w: cw[i % k], c: i % k, r: Math.floor(i / k), i }]))
+    return { k, w: V0 + gw + 24, h: bot + Math.max(24, 6 * nd.h[nr] + 6), gw, pos, cx, gv, ry, bot }
   }
-  // 줄 나누기는 두 체크박스를 다 켠 치수로 한 번 정한다 — 체크박스를 눌러도 계정이 다른 줄로 옮겨 가지 않는다
-  function pickRows (accts) {
-    const B0 = B; const O0 = O; B = newB(); O = { az: true, sn: true }
-    let sz; try { sz = accts.map((a) => acctSize(a, layoutRegs(a))) } finally { B = B0; O = O0 }
-    const chunk = (k) => { const r = []; for (let i = 0; i < accts.length; i += k) r.push(accts.slice(i, i + k)); return r }
-    const cost = (k) => { const rs = chunk(k).map((r) => r.map((a) => sz[accts.indexOf(a)]))
-      const w = Math.max(...rs.map((r) => r.reduce((t, z) => t + z.w + GAPX, -GAPX))); const h = rs.reduce((t, r) => t + Math.max(...r.map((z) => z.h)) + GAPX, -GAPX)
-      return Math.min(1, REF_W / w, REF_H / h) }   // 화면 맞춤 배율
-    let best = accts.length || 1
-    for (let k = accts.length; k >= 1; k--) if (cost(k) > cost(best) + 1e-9) best = k
-    return cost(best) >= WRAP_GAIN * cost(accts.length) ? chunk(best) : [accts]
+  const acctSize = (a, rs) => { const G = acctGeo(a, rs); return { w: G.w, h: G.h } }
+  // 계정의 리전들 — 리전 자원 줄 상한 = 그 리전 스카이라인 폭 + 36(§17.45 E1 · 기본 2100 + 36)과 같은 폭을 나누는 리전들(세로 쌓기 = 계정의 리전 전부 · 격자 = 같은 열)의
+  //   바탕 폭 중 큰 것(§17.1 「줄 묶음」). 1차는 제 상한으로 놓고, 넘친 리전이 있는데 같은 폭을 나누는 리전이 더 넓으면 그 폭으로 다시 놓는다 — 쓸 수 있는 폭을 남기지 않는다.
+  //   리전 격자의 한 줄 리전 수(§17.45 E2)는 1차 치수로 `pickRows` 의 한 벌에서 정한다
+  //   pres = 그 계정 리전들의 1차 배치(같은 조합) — 주면 VPC 배치를 다시 하지 않고 그 배치를 이 폭에 다시 놓는다(`pickRows` 의 후보 · 결과는 같다)
+  const layoutRegs = (a, pres = null) => {
+    const rs = (M.regs.get(a) || []).map((rn, j) => layoutRegion(a, rn, null, pres ? pres[j] : null))
+    if (!GRID.has(a)) GRID.set(a, gridK(a, rs))
+    const k = GRID.get(a)
+    return rs.map((R, i) => { const cap = Math.max(R.capS + 36, ...rs.filter((_, j) => j % k === i % k).map((x) => x.base)); return R.overN && cap > R.capS + 36 ? layoutRegion(a, R.rn, cap, R) : R })
   }
-  function build () {
-    B = newB()
-    const out = { box: [], ln: [], ic: [] }
-    const accts = M.accts
-    const rows = accts.length ? pickRows(accts) : [[]]
-    const regs = new Map(accts.map((a) => [a, layoutRegs(a)]))
-    const regW = new Map(accts.map((a) => [a, Math.max(420, ...regs.get(a).map((r) => r.w))]))
+  // 다른 줄의 계정을 잇는 선은 줄 사이 틈(가로)과 왼쪽 여백(세로)으로 돈다 — 틈 폭은 지나갈 선 수로 정한다(§17.15) · hN[i] = i 줄 밑 틈을 지나는 선 · MARG = 왼쪽 여백
+  const rowLanes = (rows) => {
     const rowOf = new Map(); const posOf = new Map(); rows.forEach((r, i) => r.forEach((a, j) => { rowOf.set(a, i); posOf.set(a, j) }))
-    // 다른 줄의 계정을 잇는 선은 줄 사이 틈(가로)과 왼쪽 여백(세로)으로 돈다 — 틈 폭은 지나갈 선 수로 정한다
     const hubAcct = (id) => (M.hubs.get(id) || {}).acct; const vpcAcct = (id) => (M.vpcs.get(id) || {}).acct
     const hN = rows.map(() => 0); let mN = 0
     for (const [a, b] of [...M.tgwPeers.map((p) => [hubAcct(p.a), hubAcct(p.b)]), ...M.stubLines.map((p) => [hubAcct(p.a), hubAcct(p.b)]), ...M.peers.map((p) => [vpcAcct(p.a), vpcAcct(p.b)]),
@@ -2447,21 +2774,144 @@
       if (!rowOf.has(a) || !rowOf.has(b)) continue
       const ra = Math.min(rowOf.get(a), rowOf.get(b)); const rb = Math.max(rowOf.get(a), rowOf.get(b))
       if (ra === rb) { if (Math.abs(posOf.get(a) - posOf.get(b)) > 1) hN[ra]++; continue }
-      hN[ra]++; if (rb > ra + 1) { hN[rb - 1]++; mN++ }
+      hN[ra]++; if (rb > ra + 1) { hN[rb - 1]++; mN++ } else if (!posOf.get(rowOf.get(a) === rb ? a : b)) mN++   // 🆕 다음 줄 첫 계정으로 = 왼쪽 여백 차선(`across` 의 mLane — 옛 판은 안 세어 여백 0 이면 첫 계정 틀 안을 지났다)
     }
-    const MARG = mN ? 16 + 6 * mN : 0
+    return { hN, MARG: mN ? 16 + 6 * mN : 0 }
+  }
+  // 🆕 계정 사이 틈(같은 줄 이웃 · §17.15 · 2026-12-03) — 계정 사이 길(`across`)의 세로 차선은 앞 계정 오른쪽 틈(36 부터 8px 씩)을 쓴다: 그 계정에서 나가는 선마다 하나 ·
+  //   같은 줄을 건너거나 다음 줄로 가는 선은 뒤 계정 왼쪽(= 같은 줄 앞 계정 오른쪽) 틈도 하나. 그 수로 틈을 넓힌다 — 폭 = max(96, 36 + 8 × (차선 − 1) + 4)
+  //   (여덟 이하 = 그대로 · 마지막 차선이 옆 계정 틀 4px 앞 = 옛 판 여덟째와 같다 · 모델에서 미리 센다 — 줄 사이 틈 · 왼쪽 여백 · 계정 안 왼쪽 틈과 같다).
+  //   🔴 옛 판은 96 고정 — 아홉째 차선부터 옆 계정 상자 안으로 들어가 그 계정의 리전·VPC 를 지났다(합성 sfx5 · 행렬 M3 · 30계정 픽스처 = 한 틈에 스물아홉)
+  const gapLanes = (rows) => {
+    const rowOf = new Map(); const posOf = new Map(); rows.forEach((r, i) => r.forEach((a, j) => { rowOf.set(a, i); posOf.set(a, j) }))
+    const hubAcct = (id) => (M.hubs.get(id) || {}).acct; const vpcAcct = (id) => (M.vpcs.get(id) || {}).acct
+    const n = new Map(); const inc = (a) => n.set(a, (n.get(a) || 0) + 1)
+    const two = (a, b) => {
+      if (a === undefined || b === undefined || a === b || !rowOf.has(a) || !rowOf.has(b)) return
+      if (M.accts.indexOf(a) > M.accts.indexOf(b)) [a, b] = [b, a]
+      inc(a)
+      if (rowOf.get(a) === rowOf.get(b) && posOf.get(b) - posOf.get(a) <= 1) return
+      if (posOf.get(b)) inc(rows[rowOf.get(b)][posOf.get(b) - 1])
+    }
+    for (const p of [...M.tgwPeers, ...M.stubLines]) two(hubAcct(p.a), hubAcct(p.b))
+    for (const p of M.peers) two(vpcAcct(p.a), vpcAcct(p.b))
+    for (const p of M.cfo) two((M.globs.get(p.cf) || {}).acct, vpcAcct(cfoVpc(p)))
+    for (const P of M.ports.values()) if (!P.cwan && M.hubs.has(P.tgw)) two(P.acct, hubAcct(P.tgw))
+    return n
+  }
+  const gapOf = (n, a) => Math.max(GAPX, 36 + 8 * ((n.get(a) || 0) - 1) + 4)
+  // 그린 그림의 「화면 맞춤」 배율(기준 화면 · 100% 상한) — 계정 줄 · 줄 사이 틈(지나갈 선 수) · 계정 사이 틈(차선 수) · 왼쪽 여백까지 `build` 와 같은 식(§17.45 의 되돌림이 잰다)
+  //   rows0 = 계정 줄(주면 그 줄로 잰다 — 나머지 세 조합은 두 체크박스를 다 켠 치수로 고른 줄 그대로 · 그린 그림이 체크박스로 줄을 바꾸지 않는다 · §17.45 네 조합 지킴)
+  const canvasFit = (accts, sz, rows0 = null) => {
+    const rows = rows0 || rowsFor(accts, sz).rows; const { hN, MARG } = rowLanes(rows); const gN = gapLanes(rows); let W = 400; let y = 0; let H = 0
+    rows.forEach((r, i) => { const zs = r.map((a) => sz[accts.indexOf(a)]); W = Math.max(W, MARG + zs.reduce((t, z, j) => t + z.w + (j + 1 < r.length ? gapOf(gN, r[j]) : 0), 0) + 40); const h = Math.max(0, ...zs.map((z) => z.h)); H = y + h; y += h + Math.max(GAPX, 28 + 5 * hN[i]) })
+    return Math.min(1, REF_W / (W + OX), REF_H / (Math.max(200, H) + 40 + OY))
+  }
+  // 계정 줄바꿈(§17.15) — 계정 치수(sz · 계정 순서대로) → 줄과 그 「화면 맞춤」 배율. 한 줄 계정 수 k = 배율이 가장 큰 수(같으면 큰 k) · 한 줄보다 1.5배 이상일 때만 내린다
+  const rowsFor = (accts, sz) => {
+    const chunk = (k) => { const r = []; for (let i = 0; i < accts.length; i += k) r.push(accts.slice(i, i + k)); return r }
+    const cost = (k) => { const rs = chunk(k).map((r) => r.map((a) => sz[accts.indexOf(a)]))
+      const w = Math.max(...rs.map((r) => r.reduce((t, z) => t + z.w + GAPX, -GAPX))); const h = rs.reduce((t, r) => t + Math.max(...r.map((z) => z.h)) + GAPX, -GAPX)
+      return Math.min(1, REF_W / w, REF_H / h) }   // 화면 맞춤 배율
+    let best = accts.length || 1
+    for (let k = accts.length; k >= 1; k--) if (cost(k) > cost(best) + 1e-9) best = k
+    const k = cost(best) >= WRAP_GAIN * cost(accts.length) ? best : accts.length
+    return { rows: chunk(k), cost: cost(k) }
+  }
+  // 줄 나누기는 두 체크박스를 다 켠 치수로 한 번 정한다 — 체크박스를 눌러도 계정이 다른 줄로 옮겨 가지 않는다.
+  //   리전 스카이라인 폭 · 리전 격자(§17.45)도 이 한 벌에서 정한다(SKY · GRID)
+  function pickRows (accts) {
+    const B0 = B; const O0 = O; B = newB(); O = { az: true, sn: true }; SKY = new Map(); GRID = new Map(); GNEED = new Map()
+    let sz; try {
+      sz = accts.map((a) => acctSize(a, layoutRegs(a)))
+      // 되돌림(§17.45) — 전체 그림을 줄이는 넓힘·격자는 쓰지 않는다. 옛 배치(2100 · 세로 쌓기)에서 출발해, 리전 스카이라인을 넓히거나 리전을 격자로 놓은 계정을 계정 순서대로
+      //   하나씩 새 배치 ↔ 옛 배치로 바꿔 보고 그린 그림의 「화면 맞춤」 배율(계정 줄바꿈 · 줄 사이 틈까지 다시 잰 `canvasFit`)이 **커질 때만** 바꾼다(같으면 그대로) ·
+      //   한 바퀴에 바뀐 것이 없을 때까지 돈다(바꿀 때마다 배율이 커지므로 끝난다) — 그래서 그림이 옛 판보다 작아지지 않는다.
+      //   🔴 계정마다 화면 모양을 맞추면 나란한 계정 줄에서는 오히려 줄이 망가진다(세로로 긴 계정끼리가 더 잘 맞물린다 · 합성 행렬 M2 12.2 → 9.1 % · M3 15.5 → 15.0 % 실측) ·
+      //   한 바퀴만 돌면 뒤 계정이 바뀐 뒤에야 앞 계정의 격자가 그림을 키우는 경우를 놓친다(검사 234 세계)
+      //   🔁 후보 · 네 조합 지킴(✅ 사용자 승인 2026-12-03) — 계정마다 옛 배치 + E1·E2 의 가장 큰 후보(k* · W*)에서 한 걸음씩 덜 넓힌 모양 전부(k* → 1 × W* → W* − 100 → … → 2100)를
+      //   그림 전체로 잰다: 그린 그림 배율이 커지는 후보를 배율이 큰 차례로(같으면 옛 배치 → 앞 후보) 보고, 나머지 세 조합(OPT3 · 계정 줄 = 두 체크박스를 다 켠 치수로 고른 그대로)의
+      //   배율이 모든 계정을 옛 배치로 둔 그림보다 하나도 작아지지 않는 첫 후보로 바꾼다 — 그래서 네 조합 어느 그림도 옛 판보다 작지 않다(검사 251).
+      //   🔴 리전·계정 상자 하나로 지키면 VPC 가 늘 때 넓힘이 다시 켜졌다 꺼진다(시험 구현 실측: VPC 28 넓힘 → 29~32 세로 → 33 넓힘) — 그림 전체로 잰다(검사 252).
+      //   VPC 배치는 조합마다 한 번(pre — 후보 폭은 그 배치를 다시 놓기만 한다 · 결과는 같다) · 세 조합은 그림 배율이 커지는 후보가 나올 때 잰다(결정 시간 = 검사 253)
+      const regsOf = (a) => M.regs.get(a) || []
+      const put = (a, d) => { GRID.set(a, d[0]); regsOf(a).forEach((rn, j) => SKY.set(rn.id, d[1][j])); GNEED.delete(a) }
+      const dec = new Map(accts.filter((a) => (GRID.get(a) || 1) > 1 || regsOf(a).some((rn) => SKY.get(rn.id) !== MAXW)).map((a) => [a, [GRID.get(a), regsOf(a).map((rn) => SKY.get(rn.id))]]))
+      if (dec.size) {
+        const plain = new Map(); for (const a of dec.keys()) plain.set(a, [1, regsOf(a).map(() => MAXW)])
+        const cands = new Map()   // 계정 → [[k, 리전 폭들] …] — 가장 큰 후보부터 한 걸음씩(넓은 쪽 · 열이 많은 쪽이 앞) · 옛 배치는 뺀다
+        for (const [a, d] of dec) {
+          const out = []; const steps = Math.max(0, ...d[1].map((w) => Math.round((w - MAXW) / SKY_STEP)))
+          for (let st = 0; st <= steps; st++) { const W = d[1].map((w) => (w - st * SKY_STEP > MAXW ? w - st * SKY_STEP : MAXW)); for (let k = d[0]; k >= 1; k--) if (k > 1 || W.some((w) => w !== MAXW)) out.push([k, W]) }
+          cands.set(a, out)
+        }
+        const optOf = (c) => (c ? OPT3[c - 1] : { az: true, sn: true })   // 0 = 두 체크박스 다 켬
+        const pre = new Map(); const zc = new Map()
+        const preOf = (c, a) => { const key = `${c}|${a}`; if (!pre.has(key)) pre.set(key, underO(optOf(c), () => regsOf(a).map((rn) => layoutRegion(a, rn)))); return pre.get(key) }
+        const zOf = (c, a, x) => {   // 계정 a 를 후보 x(-1 = 옛 배치 · null = 고를 것이 없는 계정)로 둔 조합 c 의 계정 치수
+          const key = `${c}|${a}|${x}`
+          if (!zc.has(key)) { if (x !== null) put(a, x < 0 ? plain.get(a) : cands.get(a)[x]); zc.set(key, underO(optOf(c), () => acctSize(a, layoutRegs(a, preOf(c, a))))) }
+          return zc.get(key)
+        }
+        const sizes = (c, t) => accts.map((a, i) => (dec.has(a) ? zOf(c, a, t.has(a) ? t.get(a) : -1) : c ? zOf(c, a, null) : sz[i]))
+        let F3 = null   // 모든 계정을 옛 배치로 둔 그림의 세 조합 배율(계정 줄 = 그 그림의 두 체크박스를 다 켠 치수로)
+        const f3 = () => { if (!F3) { const none = new Map(); const r0 = rowsFor(accts, sizes(0, none)).rows; F3 = [1, 2, 3].map((c) => canvasFit(accts, sizes(c, none), r0)) } return F3 }
+        // 네 조합 지킴(검사 251) — 후보 t 의 나머지 세 조합(계정 줄 = 그 그림의 두 체크박스를 다 켠 치수로 고른 그대로) 배율이 모든 계정을 옛 배치로 둔 그림보다 작지 않다
+        const guard = (t, q) => { const F = f3(); const rows = rowsFor(accts, q).rows; return [1, 2, 3].every((c) => canvasFit(accts, sizes(c, t), rows) >= F[c - 1] - 1e-9) }
+        // 🆕 두 번 출발한다(리뷰 F5 · 2026-12-03 · attach-lanes) + 후보 · 네 조합 지킴(§17.45 규칙 · 2026-12-03) — 합친 판(integ 병합 2026-12-03):
+        //   옛 배치 전부(옛 판 그대로)와 새 배치 전부(계정마다 E1·E2 의 가장 큰 후보 = 2/3 문턱을 넘은 그 모양)에서 각각 같은 오르기(커지는 후보만 · 네 조합 지킴을 통과한 첫 후보로)를 하고,
+        //   끝 상태 둘 중 네 조합 지킴을 통과한 것만 놓고 그린 그림 배율이 더 큰 쪽(같으면 옛 배치 출발) — 옛 배치 출발 끝은 늘 통과한다(옛 그림 = 기준 · 바꿀 때마다 통과)
+        //   🔴 옛 배치 출발만으로는 계정 둘 이상을 같이 바꿔야 커지는 그림을 못 찾는다(합성 A7c — 둘 다 18.8 % 에 머물고 둘 다 격자면 32.2 %)
+        const climb = (cur) => {
+          let fc = canvasFit(accts, sizes(0, cur))
+          for (let moved = true; moved;) {
+            moved = false
+            for (const a of accts) {
+              if (!dec.has(a)) continue
+              const now = cur.has(a) ? cur.get(a) : -1; const opts = []
+              for (let x = -1; x < cands.get(a).length; x++) {
+                if (x === now) continue
+                const t = new Map(cur); if (x < 0) t.delete(a); else t.set(a, x)
+                const q = sizes(0, t); const ft = canvasFit(accts, q); if (ft > fc + 1e-9) opts.push({ x, t, q, ft })
+              }
+              opts.sort((u, v) => v.ft - u.ft || u.x - v.x)
+              const hit = opts.find((o) => { const F = f3(); const rows = rowsFor(accts, o.q).rows; return [1, 2, 3].every((c) => canvasFit(accts, sizes(c, o.t), rows) >= F[c - 1] - 1e-9) })
+              if (hit) { if (hit.x < 0) cur.delete(a); else cur.set(a, hit.x); fc = hit.ft; moved = true }
+            }
+          }
+          return { cur, fc }
+        }
+        const c0 = climb(new Map())
+        const c1 = climb(new Map([...dec.keys()].map((a) => [a, 0])))
+        const w = c1.fc > c0.fc + 1e-9 && guard(c1.cur, sizes(0, c1.cur)) ? c1 : c0
+        for (const a of dec.keys()) put(a, w.cur.has(a) ? cands.get(a)[w.cur.get(a)] : plain.get(a))
+        sz = sizes(0, w.cur)
+      }
+    } finally { B = B0; O = O0 }
+    return rowsFor(accts, sz).rows
+  }
+  function build () {
+    B = newB()
+    const out = { box: [], ln: [], ic: [] }
+    const accts = M.accts
+    const rows = accts.length ? pickRows(accts) : [[]]
+    const regs = new Map(accts.map((a) => [a, layoutRegs(a)]))
+    // 계정 상자 · 리전 자리(§17.45 — 세로 쌓기는 옛 식 그대로) · regW = 전역 틀 폭 = 리전들의 폭(격자 = 열 폭 · 틈 합)
+    const GEO = new Map(accts.map((a) => [a, acctGeo(a, regs.get(a))]))
+    const regW = new Map(accts.map((a) => [a, GEO.get(a).gw]))
+    const rowOf = new Map(); const posOf = new Map(); rows.forEach((r, i) => r.forEach((a, j) => { rowOf.set(a, i); posOf.set(a, j) }))
+    const { hN, MARG } = rowLanes(rows); const gN = gapLanes(rows)
     const acctX = new Map(); const acctY = new Map(); const acctW = new Map(); const acctH = new Map()
     const rowY = []; const rowH = []; let yy = 0; let W = 400
     rows.forEach((r, i) => {
       let ax0 = MARG
       for (const a of r) {
-        acctX.set(a, ax0); acctY.set(a, yy); acctW.set(a, AG + regW.get(a) + 24)
-        let y = TOP + (globsOf(a).length ? globH(a, regW.get(a)) + 22 : 0)
-        for (const R of regs.get(a)) { R.X = ax0 + AG; R.Y = yy + y; R.w = regW.get(a); y += R.h + 24 }
-        if (!regs.get(a).length) y += 60
-        acctH.set(a, y); ax0 += acctW.get(a) + GAPX
+        const G = GEO.get(a)
+        acctX.set(a, ax0); acctY.set(a, yy); acctW.set(a, G.w)
+        for (const R of regs.get(a)) { const q = G.pos.get(R); R.X = ax0 + q.x; R.Y = yy + q.y; R.w = q.w; R.gc = q.c; R.gr = q.r; R.gi = q.i }
+        acctH.set(a, G.h); ax0 += acctW.get(a) + gapOf(gN, a)
       }
-      W = Math.max(W, ax0 - GAPX + 40)
+      W = Math.max(W, ax0 - gapOf(gN, r[r.length - 1]) + 40)
       rowY.push(yy); rowH.push(Math.max(0, ...r.map((a) => acctH.get(a)))); yy += rowH[i] + Math.max(GAPX, 28 + 5 * hN[i])
     })
     const H = Math.max(200, rowY[rowY.length - 1] + rowH[rowH.length - 1]) + 40
@@ -2495,20 +2945,21 @@
       const lab = acctLab(a)
       out.box.push(`<g class="aw-acct" data-f="${esc(an.id)}"><rect x="${ax}" y="${ay}" width="${acctW.get(a)}" height="${acctH.get(a)}" rx="2" fill="none" stroke="#8b949e" stroke-width="1.4"/><rect x="${ax}" y="${ay}" width="${P2(tw(lab, 12) + 22)}" height="24" fill="#30363d"/><text x="${ax + 11}" y="${ay + 16.5}" fill="#e6edf3" font-weight="700" font-size="12">${esc(lab)}</text>` +
         (PM.has(an.id) ? warn(ax + acctW.get(a) - 10, ay + 16.5, wipedA(a)) : '') +
-        (regs.get(a).length ? '' : PM.has(an.id) ? NT_T('<text x="{0}" y="{1}" fill="#d29922" font-size="12">이 계정을 읽지 못했습니다 — 비어 있는 것이 아닙니다</text>', [ax + AG, ay + TOP + 20]) : NT_T('<text x="{0}" y="{1}" fill="#6e7681" font-size="12">표시할 리소스 없음</text>', [ax + AG, ay + TOP + 20])) + '</g>')
+        (regs.get(a).length ? '' : PM.has(an.id) ? NT_T('<text x="{0}" y="{1}" fill="#d29922" font-size="12">이 계정을 읽지 못했습니다 — 비어 있는 것이 아닙니다</text>', [ax + agOf(a), ay + TOP + 20]) : NT_T('<text x="{0}" y="{1}" fill="#7a828d" font-size="12">표시할 리소스 없음</text>', [ax + agOf(a), ay + TOP + 20])) + '</g>')
       B.labels.push({ key: an.id, text: lab, frame: true })
       addBox(an.id, 'aws-acct', ax, ay, acctW.get(a), acctH.get(a), an, null)
       B.frames.push({ id: an.id, kind: 'acct', x: ax, y: ay, w: acctW.get(a), h: acctH.get(a), parent: null })
       const gws = globRow(a)
       if (gws.length) {
-        const gx = ax + AG; const gy = ay + TOP; const gid = 'aws:glob:' + an.id; const gh = globH(a, regW.get(a)); const per = globPer(regW.get(a))
+        const gx = ax + agOf(a); const gy = ay + TOP; const gid = 'aws:glob:' + an.id; const GG = globGeo(a, regW.get(a)); const gh = GG.h; const per = GG.per
         out.box.push(NT_T('<g class="aw-glob" data-f="{0}"><rect x="{1}" y="{2}" width="{3}" height="{4}" rx="2" fill="none" stroke="#6e7681" stroke-width="1.2" stroke-dasharray="6 4"/>{5}<text x="{6}" y="{7}" fill="#8b949e" font-size="12.5">전역 · 리전에 속하지 않음</text></g>', [esc(gid), gx, gy, regW.get(a), gh, TILE.globe(gx + 8, gy + 6, '#30363d', '#c9d1d9'), gx + 32, gy + 19]))
         addBox(gid, 'aws-glob', gx, gy, regW.get(a), gh, synth(gid, 'aws-glob', an.id), an.id)
         B.frames.push({ id: gid, kind: 'glob', x: gx, y: gy, w: regW.get(a), h: gh, parent: an.id })
         const gcs = gws.map((g) => (g.members ? lineAggCell(g, an.id, a, NT_T('전역 줄 · 리전에 속하지 않음')) : cellMake(g, 'right'))); fitIcons(gcs)
         gws.forEach((g, i) => {
-          const c = gcs[i]; const cx = gx + GLOB_X + (i % per) * (HW + 16) + IC / 2; const cy = gy + 26 + Math.floor(i / per) * GLOB_ROW + IC / 2 + 2
+          const c = gcs[i]; const cx = gx + GLOB_X + (i % per) * (HW + 16) + IC / 2; const cy = gy + GG.top[Math.floor(i / per)] + IC / 2
           out.ic.push(iconSvg(c, cx, cy, 'right'))
+          B.gRow.set(c.key, `${a}|${Math.floor(i / per)}`)   // 전역 줄 밑 띠의 차선을 그 줄마다 센다(`gLane`)
           addBox(c.key, 'aws-hub', cx - IC / 2, cy - IC / 2, IC, IC, g.members ? aggNode(c, gid) : g.n, gid, g.ghost ? { hiddenIds: [g.att] } : null)
         })
       }
@@ -2516,7 +2967,7 @@
         const rx = OX + R.X; const ry = OY + R.Y
         const pm = PM.has(R.region) ? warn(rx + R.w - 10, ry + 20, wipedR(R)) : ''
         // 전멸한 리전의 빈 자리 = 「비어 있다」가 아니라 「못 읽었다」(불변식 ④ — 있는데 없다고 그리지 않는다) · 계정째 전멸이면 계정을 말한다
-        const emptyT = !R.empty ? '' : !wipedR(R) ? NT_T('<text x="{0}" y="{1}" fill="#6e7681" font-size="12">표시할 리소스 없음</text>', [rx + 34, ry + REG_HDR + 22])
+        const emptyT = !R.empty ? '' : !wipedR(R) ? NT_T('<text x="{0}" y="{1}" fill="#7a828d" font-size="12">표시할 리소스 없음</text>', [rx + 34, ry + REG_HDR + 22])
           : `<text x="${rx + 34}" y="${ry + REG_HDR + 22}" fill="#d29922" font-size="12">${wipedA(a) ? NT_T('이 계정을 읽지 못했습니다 — 비어 있는 것이 아닙니다') : NT_T('이 리전을 읽지 못했습니다 — 비어 있는 것이 아닙니다')}</text>`
         out.box.push(`<g class="aw-reg" data-f="${esc(R.region)}"><rect x="${rx}" y="${ry}" width="${R.w}" height="${R.h}" rx="2" fill="none" stroke="#6e7681" stroke-width="1.2" stroke-dasharray="6 4"/>${TILE.region(rx + 8, ry + 6)}<text x="${rx + 34}" y="${ry + 20}" fill="#8b949e" font-size="12.5">${esc(regName(R.region))}</text>${pm}` +
           emptyT + '</g>')
@@ -2547,14 +2998,14 @@
           let s = `<g class="aw-vpc" data-v="${esc(v.id)}"><rect class="aw-vb" x="${Xv}" y="${Yv}" width="${L.w}" height="${L.h}" rx="2" fill="#10151c" stroke="${COL.vpc}" stroke-width="1.4"/>${TILE.vpc(Xv + 8, Yv + 6)}`
           s += `<g class="aw-vt" data-v="${esc(v.id)}"><rect class="aw-hit" x="${Xv + 6}" y="${Yv + 4}" width="${P2(nmW + 58)}" height="26" fill="transparent"/><text x="${Xv + 38}" y="${Yv + 22}" class="aw-vn" fill="#e6edf3" font-weight="600" font-size="12.5">${esc(nm)}</text><text x="${P2(Xv + 44 + nmW)}" y="${Yv + 22}" class="aw-tri" fill="#8b949e" font-size="11">▸</text></g>${pv}`
           B.labels.push({ key: v.id, text: nm, frame: true })
-          if (L.empty) s += `<text x="${Xv + 38}" y="${Yv + 58}" fill="#6e7681" font-size="12">${esc(L.empty)}</text>`
+          if (L.empty) s += `<text x="${Xv + 38}" y="${Yv + 58}" fill="${DK.dimText}" font-size="12">${esc(L.empty)}</text>`
           // 서브넷을 끄면 서브넷은 VPC 가 대표한다 — 안 그러면 잔차 표가 「아직 그리지 못하는 종류」고 거짓 고발한다
           addBox(v.id, 'aws-vpc', Xv, Yv, L.w, L.h, v.n, R.region, O.sn ? null : { hiddenIds: v.subnets.map((x) => x.id) })
           B.frames.push({ id: v.id, kind: 'vpc', x: Xv, y: Yv, w: L.w, h: L.h, parent: R.region })
           B.rect.set(v.id, { x: Xv, y: Yv, w: L.w, h: L.h })
           for (const b of L.azb) {
             const aid = `aws:az:${v.id}:${b.az}`
-            s += `<g class="aw-az" data-f="${esc(aid)}"><rect x="${Xv + b.x}" y="${Yv + b.y}" width="${b.w}" height="${b.h}" rx="2" fill="none" stroke="#484f58" stroke-width="1.1" stroke-dasharray="5 4"/><text x="${P2(Xv + b.x + b.w / 2)}" y="${Yv + b.y + 15}" text-anchor="middle" fill="#8b949e" font-size="11">${esc(b.az)}</text></g>`
+            s += `<g class="aw-az" data-f="${esc(aid)}"><rect x="${Xv + b.x}" y="${Yv + b.y}" width="${b.w}" height="${b.h}" rx="2" fill="none" stroke="${DK.az}" stroke-width="1.1" stroke-dasharray="5 4"/><text x="${P2(Xv + b.x + b.w / 2)}" y="${Yv + b.y + 15}" text-anchor="middle" fill="#8b949e" font-size="11">${esc(b.az)}</text></g>`
             B.labels.push({ key: aid, text: b.az, frame: true })
             push(B.azl, v.id, { x: P2(Xv + b.x + b.w / 2 - tw(b.az, 11) / 2 - 2), y: Yv + b.y + 4, w: P2(tw(b.az, 11) + 4), h: 14 })
             addBox(aid, 'aws-az', Xv + b.x, Yv + b.y, b.w, b.h, synth(aid, 'aws-az', v.id, v.n.region), v.id)
@@ -2566,7 +3017,7 @@
             const nmS = sb.s.named ? `Subnet (${sNm.get(sb.s.id)})` : 'Subnet'
             const azBox = L.azb.find((b) => b.az === sb.s.az)
             const par = azBox ? `aws:az:${v.id}:${sb.s.az}` : v.id
-            s += `<g class="aw-sn${pub ? ' aw-pub' : ''}" data-k="${esc(sb.s.id)}"><rect x="${Xv + sb.x}" y="${Yv + sb.y}" width="${sb.w}" height="${sb.h}" rx="1" fill="${pub ? SNF.pub : SNF.priv}" stroke="${pub ? COL.pub : COL.priv}"/>${pub ? TILE.globe(Xv + sb.x + 5, Yv + sb.y + 5) : TILE.lock(Xv + sb.x + 5, Yv + sb.y + 5)}<text x="${Xv + sb.x + 28}" y="${Yv + sb.y + 17.5}" fill="#c9d1d9" font-size="11">${esc(nmS)}</text></g>`
+            s += `<g class="aw-sn${pub ? ' aw-pub' : ''}" data-k="${esc(sb.s.id)}"><rect x="${Xv + sb.x}" y="${Yv + sb.y}" width="${sb.w}" height="${sb.h}" rx="1" fill="${pub ? SNF.pub : SNF.priv}" stroke="${pub ? COL.pub : DK.privEdge}"/>${pub ? TILE.globe(Xv + sb.x + 5, Yv + sb.y + 5) : TILE.lock(Xv + sb.x + 5, Yv + sb.y + 5)}<text x="${Xv + sb.x + 28}" y="${Yv + sb.y + 17.5}" fill="#c9d1d9" font-size="11">${esc(nmS)}</text></g>`
             B.labels.push({ key: sb.s.id, text: nmS, frame: true })
             B.snl.set(sb.s.id, { x: Xv + sb.x + 4, y: Yv + sb.y + 4, w: P2(24 + tw(nmS, 11) + 4), h: 18 })
             B.rect.set(sb.s.id, { x: Xv + sb.x, y: Yv + sb.y, w: sb.w, h: sb.h })
@@ -2612,17 +3063,22 @@
             B.det.set(p.key, () => detPp(P))
             addBox(p.key, 'aws-port', px - 9, py - 9, 18, 18, synth(p.key, 'aws-pcxport', v.id, R.region), v.id, { border: true })
           }
-          for (const l of L.lines) pushLine(l.a, l.b, l.kind, l.pts.map(([x, y]) => [Xv + x, Yv + y]), l.det, l.arrow, { sub: l.sub, tid: l.tid, extra: l.extra })
+          for (const l of L.lines) {
+            pushLine(l.a, l.b, l.kind, l.pts.map(([x, y]) => [Xv + x, Yv + y]), l.det, l.arrow, { sub: l.sub, tid: l.tid, extra: l.extra })
+            // 띠 선(§17.4 접은 열) — 길은 `lbtLines` 가 긋는다(자리만 잡아 둔다 · 선 순서·열쇠는 그대로)
+            if (l.band) B.band.push({ l: B.lines[B.lines.length - 1], L, kind: 'feed', y: Yv + l.band.y, x0: Xv + l.band.x0 })
+          }
         }
       }
     }
     const regOf = (id) => { for (const rs of regs.values()) for (const R of rs) if (R.region === id) return R; return null }
+    B.gr = gapRouter(regs)
     // 어태치먼트: 포트 → 위 제 차선 → TGW 밑 제 자리(§17.1 · #75). TGW 가 다른 리전 상자(= 다른 계정)면 계정 사이 길로 돈다 —
     //   그 길(`across`)은 아래에서 정의되고 틈 차선 번호를 센다 → 자리만 잡아 두고 다른 선을 다 그은 뒤 채운다(옛 선의 틈 차선이 그대로다)
     const xAtt = []; const detN = new Map()
     for (const a of accts) {
       for (const R of regs.get(a)) {
-        const ry = OY + R.Y
+        const ry = OY + R.Y; const q = []
         for (const L of R.lays) {
           for (const p of L.ports) {
             if ((M.ports.get(p.key) || {}).cwan) continue   // Cloud WAN(§17.39) = 전역 줄 → 포트(CloudFront 원본 선과 같은 길 · 아래 `M.cfo`)
@@ -2632,9 +3088,7 @@
             const ak = Pp.lsn ? 'lsnatt' : 'att'; const how = Pp.lsn ? NT_T('이 선이 VPC Lattice 서비스 네트워크 연결입니다') : NT_T('이 선이 TGW 연결입니다')
             const ex = OX + RH.X + RH.attE.get(p.key); const tb = Tt.cy + IC / 2
             if (RH !== R) {
-              pushLine(p.key, p.tgw, ak, null, () => detPort(Pp, NT_T('{0} — 다른 계정의 {1}', [how, Pp.lsn ? NT_T('서비스 네트워크') : 'TGW'])), false, { xacct: true })
-              xAtt.push({ l: B.lines[B.lines.length - 1], va: L.v.acct, ha: M.hubs.get(p.tgw).acct, s: [[P.cx, P.cy - 9], [P.cx, ry + R.attY.get(p.key)]],
-                yh: OY + RH.Y + RH.attY.get(p.key), e: [[ex, tb]] })
+              q.push({ x: { p, Pp, how, ak, va: L.v.acct, ha: M.hubs.get(p.tgw).acct, R, RH, L, s: [[P.cx, P.cy - 9], [P.cx, ry + R.attY.get(p.key)]], yh: OY + RH.Y + RH.attY.get(p.key), e: [[ex, tb]] } })
               continue
             }
             const ly = ry + R.attY.get(p.key)
@@ -2647,14 +3101,30 @@
               const gx = P.cx - lo <= hi - P.cx ? lo - GXV / 2 + 4 * k : hi + GXV / 2 - 4 * k; const yb = P.cy - 20 - 4 * k
               pts = [[P.cx, P.cy - 9], [P.cx, yb], [gx, yb], [gx, ly], [ex, ly], [ex, tb]]
             } else pts = Math.abs(P.cx - ex) < 0.5 ? [[P.cx, P.cy - 9], [ex, tb]] : [[P.cx, P.cy - 9], [P.cx, ly], [ex, ly], [ex, tb]]
-            pushLine(p.key, p.tgw, ak, pts, () => detPort(Pp, how))
+            // 🆕 그 길이 남의 VPC 틀 · 아이콘 · 이름표를 지나면 VPC 사이 틈으로 다시 찾는다(§17.1 「틈 길」 — 줄 맞춤 리전의 아랫줄 VPC 는 막은 VPC 옆 틈이 다른 줄 VPC 한가운데다)
+            q.push({ p, P, L, Pp, how, ak, ly, ex, tb, pts, re: B.gr.hit(pts, p.key, p.tgw, true, 5) })
           }
+        }
+        // 다시 찾는 선은 그 리전의 그대로 둘 선을 먼저 자리로 잡고 찾는다 — 나중에 그을 곧은 세로와 포개지지 않게(선 순서 · 열쇠는 그대로)
+        const keep = q.filter((e) => !e.x && !e.re).map((e) => e.pts)
+        for (const e of q) {
+          if (e.x) {
+            const x = e.x
+            pushLine(x.p.key, x.p.tgw, x.ak, null, () => detPort(x.Pp, NT_T('{0} — 다른 계정의 {1}', [x.how, x.Pp.lsn ? NT_T('서비스 네트워크') : 'TGW'])), false, { xacct: true })
+            xAtt.push({ l: B.lines[B.lines.length - 1], va: x.va, ha: x.ha, R: x.R, RH: x.RH, L: x.L, p: x.p, s: x.s, yh: x.yh, e: x.e })
+            continue
+          }
+          let pts = e.pts
+          if (e.re) { const r = B.gr.esc(R, e.P.cx, e.P.cy - 9, e.L.ay - 14, e.ly, e.ex, keep); if (r) pts = B.gr.simp([...r, [e.ex, e.ly], [e.ex, e.tb]]) }
+          pushLine(e.p.key, e.p.tgw, e.ak, pts, () => detPort(e.Pp, e.how))
         }
       }
     }
     const gapN = new Map(); const leftN = new Map()
-    // 같은 계정 안 리전 사이 = 계정 틀과 리전 틀 사이 왼쪽 틈(폭 AG) — VPC 를 가로지르지 않는다(검사 130)
+    // 같은 계정 안 리전 사이 = 계정 틀과 리전 틀 사이 왼쪽 틈(폭 `agOf` — 차선 수만큼 넓다) — VPC 를 가로지르지 않는다(검사 130)
     const leftX = (A) => { const i = leftN.get(A) || 0; leftN.set(A, i + 1); return OX + acctX.get(A) + 10 + 6 * i }
+    // 전역 줄 밑 띠의 차선(§17.1 「전역 줄 밑 띠」) — 그 아이콘이 선 줄(계정·줄)마다 센다(DX → TGW · DX 연결 · 원본·별칭 순 = 옛 계정 번호의 순서) · 띠 높이는 `globGeo` 가 같은 표로 잡았다
+    const gLn = new Map(); const gLane = (id) => { const k = B.gRow.get(B.cellOf.get(id) || id) || id; const i = gLn.get(k) || 0; gLn.set(k, i + 1); return i }
     const gapX = (A) => { const i = gapN.get(A) || 0; gapN.set(A, i + 1); return OX + acctX.get(A) + acctW.get(A) + GAPX / 2 - 12 + 8 * i }
     // B 계정 왼쪽 틈 = 같은 줄 앞 계정의 오른쪽 틈(차선을 같이 센다) · 줄 첫 계정이면 왼쪽 여백
     const hN2 = new Map(); let mI = 0
@@ -2672,16 +3142,52 @@
       const xm = mLane(); const h2 = hGap(rb - 1); const xb = leftOf(Bc) ?? xm
       return [[xa, ya], [xa, h1], [xm, h1], [xm, h2], [xb, h2], [xb, yb]]
     }
+    // 계정 안 리전 격자의 틈 차선(§17.45) — 세로 틈 c(≥ 1) = c−1 열 오른쪽 변 + 6 부터 오른쪽으로 · 0 = 계정 안 왼쪽 틈(`leftX` 와 같은 번호표) ·
+    //   가로 틈 r = r 줄 위 변 − 6 부터 위로(줄 수 = 마지막 줄 밑 + 6 부터 아래로) · 선마다 6px. 틈 폭은 `acctGeo` 가 `gNeed` 의 수로 잡았다
+    const vN = new Map(); const hN4 = new Map()
+    const gridOn = (A) => GEO.get(A).k > 1
+    const vX = (A, c) => {
+      if (!c) return leftX(A)
+      const G = GEO.get(A); const k = `${A}|${c}`; const i = vN.get(k) || 0; vN.set(k, i + 1); return OX + acctX.get(A) + G.cx[c] - G.gv[c] + 6 + 6 * i
+    }
+    const hY = (A, r) => { const G = GEO.get(A); const k = `${A}|${r}`; const i = hN4.get(k) || 0; hN4.set(k, i + 1); return OY + acctY.get(A) + (r < G.ry.length ? G.ry[r] - 6 - 6 * i : G.bot + 6 + 6 * i) }
+    // 같은 계정 두 리전 사이(§17.45) — 세로 쌓기 = 계정 안 왼쪽 틈 하나(§17.1 그대로) · 격자 = `xPlan` 의 틈(나가는 세로 틈 → (가로 틈 → 들어가는 세로 틈))
+    const inAcct = (A, RA, ya, RB, yb, low) => {
+      if (!gridOn(A)) { const Xl = leftX(A); return [[Xl, ya], [Xl, yb]] }
+      const p = xPlan(RA.gc, RA.gr, RB.gc, RB.gr, low); const x1 = vX(A, p.e)
+      if (p.h === null) return [[x1, ya], [x1, yb]]
+      const y = hY(A, p.h); const x2 = vX(A, p.n)
+      return [[x1, ya], [x1, y], [x2, y], [x2, yb]]
+    }
+    // 리전 차선 y → 계정 안 왼쪽 틈(전역 줄 ↔ 리전 선의 리전 쪽 · §17.45) — 0 열(세로 쌓기 포함) = 왼쪽 틈 한 점 · 다른 열 = 그 열 왼쪽 틈 → 그 줄 위 틈 → 왼쪽 틈.
+    //   점 순서 = 리전 쪽 → 왼쪽 틈 쪽 · 끝 점의 x = 계정 안 왼쪽 틈 차선
+    const toLeft = (A, R, y) => {
+      if (!gridOn(A) || !R.gc) return [[leftX(A), y]]
+      const x = vX(A, R.gc); const h = hY(A, R.gr)
+      return [[x, y], [x, h], [leftX(A), h]]
+    }
+    // 다른 계정 사이(§17.15 `across`) — 격자 계정의 끝(§17.45): 앞 계정 리전에서 나가는 끝 = 오른쪽 틈 → 그 줄 위(low = 밑) 틈 → 계정 오른쪽 밖(그 줄에서 오른쪽에 리전이 없으면 곧게) ·
+    //   뒤 계정 리전으로 들어가는 끝 = 계정 왼쪽 밖 → 그 줄 위(밑) 틈 → 그 열 왼쪽 틈(0 열이면 곧게). RA·RB = null 이면 그 끝은 리전이 아니다(전역 줄) · `.gx` = 덧붙인 점 수
+    const xAcross = (Aa, RA, ya, Ba, RB, yb, low) => {
+      const pre = []; const post = []; let y1 = ya; let y2 = yb
+      if (RA && gridOn(Aa) && RA.gc < GEO.get(Aa).k - 1 && RA.gi + 1 < regs.get(Aa).length) { const x = vX(Aa, RA.gc + 1); y1 = hY(Aa, low ? RA.gr + 1 : RA.gr); pre.push([x, ya], [x, y1]) }
+      if (RB && gridOn(Ba) && RB.gc > 0) { y2 = hY(Ba, low ? RB.gr + 1 : RB.gr); const x = vX(Ba, RB.gc); post.push([x, y2], [x, yb]) }
+      const out = [...pre, ...across(Aa, y1, Ba, y2), ...post]; out.gx = pre.length + post.length
+      return out
+    }
     const accOrd = (i) => accts.indexOf(i)
+    // 리전 머리 차선 번호(격자 계정만 · 그 격자 줄에서 선의 끝마다 3px — 위 `layoutRegion` 의 `hpX` 가 그만큼 자리를 잡았다) · 세로 쌓기 = 0(옛 판 한 높이)
+    const headN = new Map(); const headY = (A, R) => { if (!gridOn(A)) return 0; const k = `${A}|${R.gr}`; const i = headN.get(k) || 0; headN.set(k, i + 1); return 3 * i }
     // TGW 피어링 · 스텁: TGW 위 → 리전 머리 아래 차선 → (계정이 다르면 계정 사이 틈) → 상대 TGW 위
     const hubLine = (ida, idb, kind, det, extra) => {
       let A = M.hubs.get(ida); let Bh = M.hubs.get(idb); if (!A || !Bh) return
       if (accOrd(A.acct) > accOrd(Bh.acct)) { [A, Bh] = [Bh, A] }
       const PA = B.icon.get(A.id); const PB = B.icon.get(Bh.id); if (!PA || !PB) return
       const RA = regOf(A.region); const RB = regOf(Bh.region)
-      const ya = OY + RA.Y + REG_HDR + 6; const yb = OY + RB.Y + REG_HDR + 6
-      const Xl = A.acct !== Bh.acct ? null : A.region === Bh.region ? Math.max(PA.cx, PB.cx) + IC : leftX(A.acct)
-      const mid = Xl === null ? across(A.acct, ya, Bh.acct, yb) : [[Xl, ya], [Xl, yb]]
+      const ya = OY + RA.Y + REG_HDR + 6 + headY(A.acct, RA); const yb = OY + RB.Y + REG_HDR + 6 + headY(Bh.acct, RB)
+      // 같은 리전 = TGW 오른쪽 · 같은 계정 다른 리전 = 계정 안 틈(격자 계정 = 리전 사이 틈 · §17.45) · 다른 계정 = 계정 사이 길(격자 계정의 끝은 줄 틈으로)
+      const mid = A.acct !== Bh.acct ? xAcross(A.acct, RA, ya, Bh.acct, RB, yb, false)
+        : A.region === Bh.region ? (() => { const Xl = Math.max(PA.cx, PB.cx) + IC; return [[Xl, ya], [Xl, yb]] })() : inAcct(A.acct, RA, ya, RB, yb, false)
       pushLine(A.id, Bh.id, kind, [[PA.cx, PA.cy - IC / 2], [PA.cx, ya], ...mid, [PB.cx, yb], [PB.cx, PB.cy - IC / 2]], det, false, extra)
     }
     for (const p of M.tgwPeers) {
@@ -2702,6 +3208,13 @@
     const allLays = [...regs.values()].flat().flatMap((R) => R.lays.map((L) => ({ L, R })))
     // 나가는 자리 = 그 VPC 의 피어링 포트 밑(서브넷 라우트 선이 거기서 끝난다 · §17.18-11) · 포트가 없으면 VPC 아래쪽 변 가운데
     const ppExit = (L, pcx) => { const P = B.icon.get(M.ppOf.get(L.v.id + '|' + pcx)); return P ? [P.cx, P.cy + 9] : [L.ax + L.w / 2, L.ay + L.h] }
+    // 피어링 선의 두 끝 세로(VPC 밑 → 리전 내용 밑 차선) — 끝마다 따로 잰다: 남을 지나면 그 끝만 틈 길(차선에서 다음 점 쪽으로) · Bv = null 이면 끝 하나(범위 밖 칸 · bk = 그 칸)
+    const peerEsc = (pts, A, Bv, la, lb, bk) => {
+      const n = pts.length; const a = A.L.v.id; const b = Bv ? Bv.L.v.id : bk
+      const rA = B.gr.hit([pts[0], pts[1], pts[2]], a, b) ? B.gr.esc(A.R, pts[0][0], pts[0][1], A.L.ay + A.L.h + 14, la, pts[2][0]) : null
+      const rB = Bv && B.gr.hit([pts[n - 1], pts[n - 2], pts[n - 3]], a, b) ? B.gr.esc(Bv.R, pts[n - 1][0], pts[n - 1][1], Bv.L.ay + Bv.L.h + 14, lb, pts[n - 3][0], rA) : null
+      return rA || rB ? B.gr.simp([...(rA || pts.slice(0, 2)), ...pts.slice(2, n - 2), ...(rB ? rB.slice().reverse() : pts.slice(n - 2))]) : pts
+    }
     const laneN = new Map()   // 리전 상자 → 다음 피어링 차선 번호(피어링 id 순)
     const nextLane = (R) => { const i = laneN.get(R) || 0; laneN.set(R, i + 1); return i }
     for (const p of [...M.peers].sort((x, y) => (x.pcx < y.pcx ? -1 : x.pcx > y.pcx ? 1 : 0))) {
@@ -2710,7 +3223,12 @@
       const li = new Map([[A.R, nextLane(A.R)], ...(Bv.R !== A.R ? [[Bv.R, nextLane(Bv.R)]] : [])])
       const lane = (x) => OY + x.R.Y + x.R.contentBottom + 20 + PEER_LANE * li.get(x.R)
       const [ax, ab] = ppExit(A.L, p.pcx); const [bx, bb] = ppExit(Bv.L, p.pcx)
-      const pts = A.L.v.acct === Bv.L.v.acct ? [[ax, ab], [ax, lane(A)], [bx, lane(A)], [bx, bb]] : [[ax, ab], [ax, lane(A)], ...across(A.L.v.acct, lane(A), Bv.L.v.acct, lane(Bv)), [bx, lane(Bv)], [bx, bb]]
+      // 같은 리전 = 그 리전 차선 · 같은 계정 다른 리전 = 계정 안 틈(§17.45 · 옛 판은 상대 VPC 밑까지 곧게 내려가 사이 리전을 지났다) · 다른 계정 = 계정 사이 길
+      let pts = A.R === Bv.R ? [[ax, ab], [ax, lane(A)], [bx, lane(A)], [bx, bb]]
+        : A.L.v.acct === Bv.L.v.acct ? [[ax, ab], [ax, lane(A)], ...inAcct(A.L.v.acct, A.R, lane(A), Bv.R, lane(Bv), true), [bx, lane(Bv)], [bx, bb]]
+          : [[ax, ab], [ax, lane(A)], ...xAcross(A.L.v.acct, A.R, lane(A), Bv.L.v.acct, Bv.R, lane(Bv), true), [bx, lane(Bv)], [bx, bb]]
+      // 🆕 VPC 밑 → 리전 내용 밑 차선의 세로가 아랫줄 VPC 를 곧게 지나면 그 끝만 VPC 사이 틈으로(§17.1 「틈 길」 — 쌓인 VPC 의 피어링 내림)
+      pts = peerEsc(pts, A, Bv, lane(A), lane(Bv))
       pushLine(A.L.v.id, Bv.L.v.id, 'peer', pts, () => ({ title: NT_T('VPC 피어링'), sub: disp(p.n), rows: [['ID', natId(p.n)], ...attrRows(p.n), ...(p.n.attrs && p.n.attrs.state ? [[NT_T('상태'), stateKo(p.n.attrs.state)]] : [])], secs: [] }), false, { pcx: p.pcx, rep: [p.pcx] })
     }
     // 범위 밖 피어 VPC(점선): VPC 밑 → 리전 밑 차선 → 흐린 VPC 칸 위
@@ -2720,30 +3238,32 @@
         const [ax, ab] = ppExit(A.L, xc.xp.pcx); const lane = OY + R.Y + R.contentBottom + 28 + R.peerPL
         const pts = Math.abs(ax - PG.cx) < 0.5 ? [[ax, ab], [ax, PG.cy - IC / 2]] : [[ax, ab], [ax, lane], [PG.cx, lane], [PG.cx, PG.cy - IC / 2]]
         const p = xc.xp
-        pushLine(p.a, xc.key, 'peer', pts, () => ({ title: NT_T('VPC 피어링 · 범위 밖'), sub: disp(p.n), rows: [['ID', natId(p.n)], [NT_T('상대 VPC'), p.it.side.vpc], ...attrRows(p.n), ...(p.n.attrs && p.n.attrs.state ? [[NT_T('상태'), stateKo(p.n.attrs.state)]] : [])], secs: [] }), false, { pcx: p.pcx, rep: [p.pcx] })
+        // 🆕 VPC 밑 → 차선 세로가 아랫줄 VPC 를 곧게 지나면 그 끝만 VPC 사이 틈으로(§17.1 「틈 길」)
+        pushLine(p.a, xc.key, 'peer', pts.length === 4 ? peerEsc(pts, A, null, lane, null, xc.key) : pts, () => ({ title: NT_T('VPC 피어링 · 범위 밖'), sub: disp(p.n), rows: [['ID', natId(p.n)], [NT_T('상대 VPC'), p.it.side.vpc], ...attrRows(p.n), ...(p.n.attrs && p.n.attrs.state ? [[NT_T('상태'), stateKo(p.n.attrs.state)]] : [])], secs: [] }), false, { pcx: p.pcx, rep: [p.pcx] })
       }
     }
     // DX 게이트웨이 ↔ TGW: TGW 위 → 리전 차선 → 계정 안 왼쪽 틈 → 전역 줄 아이콘 밑 → DX 게이트웨이 밑
     M.dxtgw.forEach((p, i) => {
       const Tt = M.hubs.get(p.tgw); const PT = B.icon.get(p.tgw); const PG = B.icon.get(p.dxgw); if (!Tt || !PT || !PG) return
       const R = regOf(Tt.region)
-      const y = OY + R.Y + REG_HDR + 9 + 3 * i; const Xl = leftX(Tt.acct); const gy = PG.cy + IC / 2 + 8 + 4 * i
+      // 리전 쪽 = 계정 안 왼쪽 틈(격자 계정의 다른 열 = 그 열 왼쪽 틈 → 그 줄 위 틈 → 왼쪽 틈 · §17.45)
+      const y = OY + R.Y + REG_HDR + 9 + R.hpX + 3 * i; const wl = toLeft(Tt.acct, R, y); const Xl = wl[wl.length - 1][0]; const gy = PG.cy + IC / 2 + 8 + 4 * gLane(p.dxgw)
       const sx = PT.cx - 8; const ex = PG.cx - 8
-      pushLine(p.tgw, p.dxgw, 'dxtgw', [[sx, PT.cy - IC / 2], [sx, y], [Xl, y], [Xl, gy], [ex, gy], [ex, PG.cy + IC / 2]],
+      pushLine(p.tgw, p.dxgw, 'dxtgw', [[sx, PT.cy - IC / 2], [sx, y], ...wl, [Xl, gy], [ex, gy], [ex, PG.cy + IC / 2]],
         () => ({ title: NT_T('TGW ↔ DX 게이트웨이'), sub: NT_T('연결(association) — 온프레미스 경로가 이 TGW 로 들어옵니다'), rows: [['TGW', hubName(p.tgw)], [NT_T('DX 게이트웨이'), M.globs.get(p.dxgw).ghost ? NT_T('읽지 못함') : M.globs.get(p.dxgw).name], [NT_T('어태치먼트'), natId(X.mById.get(p.att))]], secs: [] }), false, { att: p.att })
     })
     // DX 연결 → DX 게이트웨이 · DX 게이트웨이 → VGW(사용자 결정 2026-10-26) — 같은 길 모양 · 차선은 TGW ↔ DXGW 다음 번호부터(서로 포개지지 않게)
-    //   차선 번호 — 리전 머리 밑 = 그 리전 안 차례(리전 상자가 `dxlN` 만큼 자원 줄을 내렸다) · 전역 줄 밑 = 그 계정 안 차례
-    const dxR = new Map(); const dxA = new Map()
+    //   차선 번호 — 리전 머리 밑 = 그 리전 안 차례(리전 상자가 `dxlN` 만큼 자원 줄을 내렸다) · 전역 줄 밑 = 그 줄 띠 안 차례(`gLane` — TGW ↔ DXGW 다음)
+    const dxR = new Map()
     M.dxl.forEach((p, j) => {
       const H = M.hubs.get(p.hub); const PH = B.icon.get(p.hub); const PG = B.icon.get(p.dxgw); const G = M.globs.get(p.dxgw); if (!H || !PH || !PG || !G) return
       if (H.acct !== G.acct) return   // 다른 계정의 전역 줄로 가는 길은 그리지 않는다(정보창이 말한다)
       const R = (regs.get(H.acct) || []).find((x) => x.region === H.region); if (!R) return
-      const ir = dxR.get(R) || 0; dxR.set(R, ir + 1); const ia = dxA.get(H.acct) || 0; dxA.set(H.acct, ia + 1)
-      const y = OY + R.Y + REG_HDR + 9 + 3 * (M.dxtgw.length + ir); const Xl = leftX(H.acct); const gy = PG.cy + IC / 2 + 8 + 4 * (M.dxtgw.length + ia)
+      const ir = dxR.get(R) || 0; dxR.set(R, ir + 1)
+      const y = OY + R.Y + REG_HDR + 9 + R.hpX + 3 * (M.dxtgw.length + ir); const wl = toLeft(H.acct, R, y); const Xl = wl[wl.length - 1][0]; const gy = PG.cy + IC / 2 + 8 + 4 * gLane(p.dxgw)
       const sx = PH.cx - 8; const ex = PG.cx - 8 + 3 * ((j % 3) - 1)
       const vif = p.kind === 'dxvif'
-      pushLine(p.hub, p.dxgw, p.kind, [[sx, PH.cy - IC / 2], [sx, y], [Xl, y], [Xl, gy], [ex, gy], [ex, PG.cy + IC / 2]],
+      pushLine(p.hub, p.dxgw, p.kind, [[sx, PH.cy - IC / 2], [sx, y], ...wl, [Xl, gy], [ex, gy], [ex, PG.cy + IC / 2]],
         () => (vif ? { title: NT_T('DX 연결 → DX 게이트웨이'), sub: NT_T('가상 인터페이스(VIF)로 연결 — 온프레미스 경로가 이 게이트웨이로 들어옵니다'),
           rows: [[NT_T('DX 연결'), H.name], [NT_T('DX 게이트웨이'), G.name], [NT_T('가상 인터페이스'), p.vifs.map((v) => natId(X.mById.get(v))).join(', ')]], secs: [] }
           : { title: NT_T('DX 게이트웨이 → VGW'), sub: NT_T('게이트웨이 연결(association) — 이 게이트웨이의 경로가 VGW 가 붙은 VPC 로 갑니다'),
@@ -2787,12 +3307,13 @@
     //   🔴 아이콘 **밑** 틈은 CloudFront 원본 선·DX 선 차선이다 — 위 틈만 쓴다. 전역 줄이 줄바꿈해 두 끝의 줄이 다르면 전역 틀 안 첫 칸 왼쪽(14px)의 세로 길로 옮겨 탄다
     //   (그 자리는 아이콘·이름표가 없다 — 전역 줄 아이콘은 x=250 부터 · 머리 글자는 그보다 왼쪽 위)
     if (M.wfg.length) {
-      const wfN = new Map(); const lane = (t) => { const i = wfN.get(t) || 0; wfN.set(t, i + 1); return t - 5 - 3 * Math.min(i, 5) }
+      // 차선은 그 전역 틀의 그 줄 위 틈마다 센다 — 그 틈이 바로 윗줄 원본·DX 차선 띠의 바닥이다(`globGeo` 가 같은 수로 띠를 잡는다 · 옆 계정 줄과 섞지 않는다)
+      const wfN = new Map(); const lane = (F, t) => { const k = F.id + '|' + t; const i = wfN.get(k) || 0; wfN.set(k, i + 1); return t - 5 - 3 * Math.min(i, 5) }
       for (const p of M.wfg) {
         const PA = B.icon.get(p.waf); const PB = B.icon.get(p.id); if (!PA || !PB) continue
         const F = B.frames.find((f) => f.kind === 'glob' && PA.cx >= f.x && PA.cx <= f.x + f.w && PA.cy >= f.y && PA.cy <= f.y + f.h); if (!F) continue
         const ta = Math.round(PA.cy - IC / 2 - 1); const tb = Math.round(PB.cy - IC / 2 - 1)
-        const ya = lane(ta); const yb = ta === tb ? ya : lane(tb); const xc = F.x + GLOB_X - 14
+        const ya = lane(F, ta); const yb = ta === tb ? ya : lane(F, tb); const xc = F.x + GLOB_X - 14
         const pts = ta === tb ? [[PA.cx, ta], [PA.cx, ya], [PB.cx, ya], [PB.cx, tb]] : [[PA.cx, ta], [PA.cx, ya], [xc, ya], [xc, yb], [PB.cx, yb], [PB.cx, tb]]
         pushLine(p.waf, p.id, 'wafp', pts, () => wafLineDet(M.globs.get(p.waf), M.globs.get(p.id).name, NT_T('CloudFront 배포'), null), true)
       }
@@ -2814,18 +3335,32 @@
       const labs = [...B.vis.entries()].flatMap(([k, rs]) => rs.slice(1).map((r) => ({ k, r: sh(r, 1) })))
       const hdrs = allLays.filter((x) => x.L.hdr).map((x) => ({ k: x.L.v.id, r: sh(x.L.hdr, 1) }))
       const tiers = B.frames.filter((f) => f.kind === 'acct' || f.kind === 'region')
+      // 남의 VPC 틀(🆕 2026-12-02 · 검사 130 의 같은 절) — 끝을 담지 않은 VPC 안을 지나는 후보도 센다. 안 세면 그 VPC 의 그 높이에 아이콘·이름표가 없을 때
+      //   「VPC 바로 위 틈」 후보가 남의 VPC 안을 가로지르고도 0 점이라 먼저 뽑혔다(차선 띠 페이지 C VPC · A 를 지났다). 끝을 담은 VPC = 끝이 틀 ±10 안(테두리 포트)
+      const vpcF = B.frames.filter((f) => f.kind === 'vpc')
       const inF = (f, [x, y]) => x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h
       const score = (pts, a, b) => {
         const ends = [pts[0], pts[pts.length - 1]]
         const obs = [...icons.filter((o) => o.k !== a && o.k !== b), ...labs.filter((o) => o.k !== a && o.k !== b), ...hdrs,
-          ...tiers.filter((f) => !ends.some((q) => inF(f, q))).map((f) => ({ r: sh(f, 2) }))]
+          ...tiers.filter((f) => !ends.some((q) => inF(f, q))).map((f) => ({ r: sh(f, 2) })),
+          ...vpcF.filter((f) => !ends.some((q) => inF(sh(f, -10), q))).map((f) => ({ r: sh(f, 2) }))]
         let n = 0
         for (let i = 0; i + 1 < pts.length; i++) for (const o of obs) if (hitR(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], o.r)) n++
         return n
       }
-      // 차선 번호는 높이마다 센다 — 다른 계정 사이 선 둘이 같은 높이 VPC 로 서로 반대로 들어가면 계정 사이 틈에서 포개진다(2026-10-04 fixture 실측)
-      // 아이콘 밑 차선도 계정마다 센다 — 전체 순번이면 30계정에서 아래 DX 연결 아이콘까지 내려간다(2026-10-04 CI 실측)
-      const gK = new Map(); const hK = new Map(); const vpcK = new Map(); const cK = new Map(); const nx = (m, k) => { const i = m.get(k) || 0; m.set(k, i + 1); return i }
+      // 끝 차선(§17.31 「차선」 · 검사 130) — 「VPC 바로 위 틈」(yG)은 **그 리전의** 그 VPC 줄(위 변 높이)마다 센다: 같은 줄의 다른 VPC 로 가는 선과 가로로 포개지지 않게
+      //   (2026-10-04 fixture 실측 — 다른 계정 사이 선 둘이 같은 높이 VPC 로 서로 반대로 들어가면 계정 사이 틈에서 포개졌다) · 다른 리전의 선과는 길이 겹치지 않는다
+      //   (🔴 옛 판은 화면 전체의 높이로 셌다 — 옆 계정 같은 높이 리전의 선 수만큼 차선이 위로 밀려 리전 이름 글자를 지났다). 그 틈 높이는 `layoutRegion` 이 그 수만큼 잡았다
+      //   (맨 윗줄 = `cX` · 아랫줄 = 줄 내림). 「리전 머리 밑」(yH) = 자원 줄이 있는 리전만 · 그 차선을 **고른 선만** 번호를 쓴다 — 쌓인 VPC 의 아랫줄로 가며 다른 길이 다
+      //   막힌 선만 고르는 마지막 길이다(🔴 옛 판은 선마다 번호를 먹어 40선이면 3px × 40 아래로 자원 줄 아이콘을 지났다 · 자리를 따로 잡지 않는다: 자원 줄을 지나는 깊은 차선은
+      //   점수가 그것을 센다 — 못 쓰게 막으면 남는 후보는 더 많이 지난다). 자원 줄이 없는 리전 = 맨 윗줄 VPC 위 틈이 곧 머리 밑이다 →
+      //   그 리전으로 오는 선마다 그 틈의 차선 하나(맨 윗줄 VPC 로 가면 yG · 아랫줄 VPC 로 가면 yH 후보)
+      // 아이콘 밑 차선은 그 줄 띠마다 센다(`gLane` · 옛 판 = 계정마다 — 전체 순번이면 30계정에서 아래 DX 연결 아이콘까지 내려갔다(2026-10-04 CI 실측))
+      const gK = new Map(); const hK = new Map(); const tK = new Map(); const vpcK = new Map(); const nx = (m, k) => { const i = m.get(k) || 0; m.set(k, i + 1); return i }
+      // 그은 끝 차선의 가로 마디 — 계정 사이 틈을 같이 쓰는 옆 계정 두 리전의 선이 같은 높이로 서로 반대로 들어가면 그 틈에서 한 줄로 포개진다(2026-10-04 fixture 실측 ·
+      //   서로의 LB 를 원본으로 둔 두 계정 — 옛 판이 화면 전체 높이로 센 까닭) → 리전마다 센 번호에서 그 차선만 건너뛴다(같은 리전 안 선끼리는 이미 번호가 다르다)
+      const eL = []; const hitE = (y, x1, x2) => eL.some((s) => Math.abs(s.y - y) <= 1.5 && Math.min(s.x2, x2) - Math.max(s.x1, x1) > 0)
+      const free = (m, key, lane, x1, x2) => { let k = m.get(key) || 0; while (k < 64 && hitE(lane(k), x1, x2)) k++; return k }
       M.cfo.forEach((p) => {
         const G = M.globs.get(p.cf); const lk = B.cellOf.get(p.lb) || p.lb
         // Cloud WAN(2.11.0 · §17.39) — 끝 = VPC 위 변 포트(아이콘이 아니다) · 그 VPC 가 선의 리전·계정을 정한다
@@ -2836,28 +3371,53 @@
         const outs = M.cfo.filter((q) => q.cf === p.cf); const inn = M.cfo.filter((q) => q.lb === p.lb)
         const off = (arr) => 6 * (arr.indexOf(p) - (arr.length - 1) / 2)
         const sx = PC.cx + off(outs); const tx = PL.cx + off(inn); const sy = PL.cy + off(inn)
-        const gy = PC.cy + IC / 2 + 8 + 4 * (M.dxtgw.length + M.dxl.filter((q) => (M.globs.get(q.dxgw) || {}).acct === G.acct && (M.hubs.get(q.hub) || {}).acct === G.acct).length + nx(cK, G.acct))
+        const gy = PC.cy + IC / 2 + 8 + 4 * gLane(p.cf)
         const ry = OY + R.Y; const kv = nx(vpcK, it.vpc)
-        const yG = lay.ay - 22 - 4 * nx(gK, Math.round(lay.ay)); const yH = ry + REG_HDR - 4 + 3 * nx(hK, Math.round(ry))
-        // 맨 윗줄 VPC 의 「바로 위 틈」은 어태치먼트 차선 묶음 위로 올린다(§17.1 · #75 — 차선이 둘 이상이면 그 높이를 어태치먼트가 쓴다)
-        const yGa = R.attN > 1 && Math.abs(lay.ay - ry - R.y0) < 0.5 ? yG - (R.y0 - 22 - (R.attTop - 4)) : yG
         const dxR = lay.ax + lay.w + 10 + 4 * kv
         const xa = G.acct === it.acct
-        // 계정 사이 길은 차선 번호를 한 번만 쓴다 — 끝 높이(yE)는 후보마다 갈아 끼운다
-        const Xl = xa ? leftX(it.acct) : null
-        const mid = xa ? [[Xl, gy], [Xl, 0]] : accOrd(G.acct) < accOrd(it.acct) ? across(G.acct, gy, it.acct, 0) : across(it.acct, 0, G.acct, gy).reverse()
-        const cands = []
+        // 계정 사이 길은 차선 번호를 한 번만 쓴다 — 끝 높이(yE)는 후보마다 갈아 끼운다(마지막 점의 y)
+        //   같은 계정 = 계정 안 왼쪽 틈(격자 계정의 다른 열 = 왼쪽 틈 → 그 줄 위 틈 → 그 열 왼쪽 틈 · §17.45) · 다른 계정 = 계정 사이 길(격자 계정의 끝은 줄 틈으로)
+        const wl = xa ? toLeft(it.acct, R, 0).reverse() : null
+        const mid = xa ? [[wl[0][0], gy], ...wl] : accOrd(G.acct) < accOrd(it.acct) ? xAcross(G.acct, null, gy, it.acct, R, 0, false) : xAcross(it.acct, R, 0, G.acct, null, gy, false).reverse()
+        const gB = xa ? wl.length - 1 : mid.gx   // 격자로 덧붙인 점 수 = 굽힘 상한에 더한다(§17.45)
+        const x0 = mid[mid.length - 1][0]; const x1 = Math.min(x0, tx, dxR); const x2 = Math.max(x0, tx, dxR)
+        const top = Math.abs(lay.ay - ry - R.y0) < 0.5; const gKey = R.region + '|' + Math.round(lay.ay)
+        // 맨 윗줄 VPC 의 「바로 위 틈」은 어태치먼트 차선 묶음 위로 올린다(§17.1 · #75 — 차선이 둘 이상이면 그 높이를 어태치먼트가 쓴다)
+        const yGof = (k) => { const yG = lay.ay - 22 - 4 * k; return R.attN > 1 && top ? yG - (R.y0 - 22 - (R.attTop - 4)) : yG }
+        const yTof = (k) => (R.attN > 1 ? ry + R.attTop - 4 : ry + R.y0 - 22) - 4 * k
+        const yHof = (k) => ry + REG_HDR - 4 + 3 * k
+        let yGa; let yH = null; let kh = 0
+        if (R.hubN) {
+          const kg = free(gK, gKey, yGof, x1, x2); gK.set(gKey, kg + 1); yGa = yGof(kg)
+          kh = free(hK, R, yHof, x1, x2); yH = yHof(kh)
+        } else {
+          const kt = free(tK, R, yTof, x1, x2); tK.set(R, kt + 1)
+          if (top) yGa = yTof(kt); else { const kg = free(gK, gKey, yGof, x1, x2); gK.set(gKey, kg + 1); yGa = yGof(kg); yH = yTof(kt) }
+        }
+        const cands = []; const viaH = []; const endX = []
         for (const yE of [yGa, yH]) {
+          if (yE === null) continue
           const m = mid.map((q) => q.slice()); m[m.length - 1][1] = yE
           // 포트(Cloud WAN)는 위에서만 들어온다 — 옆으로 들어오면 VPC 위 변을 따라 달린다
-          if (cwP) { cands.push([...m, [tx, yE], [tx, PL.cy - 10]]); continue }
-          cands.push([...m, [tx, yE], [tx, PL.cy - IC / 2 - 1]])
-          cands.push([...m, [dxR, yE], [dxR, sy], [PL.cx + IC / 2 + 1, sy]])
+          if (cwP) { cands.push([...m, [tx, yE], [tx, PL.cy - 10]]); viaH.push(yE === yH); endX.push(tx); continue }
+          cands.push([...m, [tx, yE], [tx, PL.cy - IC / 2 - 1]]); viaH.push(yE === yH); endX.push(tx)
+          cands.push([...m, [dxR, yE], [dxR, sy], [PL.cx + IC / 2 + 1, sy]]); viaH.push(yE === yH); endX.push(dxR)
         }
-        let best = null; let bs = Infinity
-        // 굽힘 8 을 넘는 후보는 버린다(검사 73 — 피어링과 같은 상한) · 위로 들어가는 후보는 늘 8 안이다(계정 사이 길 ≤ 6점)
-        for (const c of cands) { const pts = [[sx, PC.cy + IC / 2], [sx, gy], ...c]; if (pts.length - 2 > 8) continue; const s = score(pts, p.cf, lk); if (s < bs) { bs = s; best = pts } }
+        let best = null; let bs = Infinity; let bi = -1
+        // 굽힘 8 을 넘는 후보는 버린다(검사 73 — 피어링과 같은 상한 · 격자 계정 끝마다 + 2 · §17.45) · 위로 들어가는 후보는 늘 그 안이다(계정 사이 길 ≤ 6점)
+        cands.forEach((c, ci) => { const pts = [[sx, PC.cy + IC / 2], [sx, gy], ...c]; if (pts.length - 2 > 8 + gB) return; const s = score(pts, p.cf, lk); if (s < bs) { bs = s; best = pts; bi = ci } })
+        if (bi >= 0) {
+          if (viaH[bi] && R.hubN) hK.set(R, kh + 1)   // 「리전 머리 밑」 차선은 고른 선만 쓴다
+          const yE = cands[bi][mid.length - 1][1]; eL.push({ y: yE, x1: Math.min(x0, endX[bi]), x2: Math.max(x0, endX[bi]) })
+        }
         const a = G.n.attrs || {}
+        // 접은 열(§17.4)의 칸으로 가는 선 — 한 줄일 때의 두 후보(위에서 곧게 · VPC 오른쪽 밖으로 돌아 오른쪽 변) 중 남을 안 지나는 것이 있으면 그대로(첫 줄 · 마지막 열 칸).
+        //   다 지나면 끝 차선(VPC 바로 위 틈 yGa · 리전 머리 밑 yH)까지는 이 길 그대로 · VPC 안은 `lbtLines` 「띠 선」이 칸 틈으로 긋는다 — 끝 차선 둘 중 남을 덜 지나는 쪽
+        //   (같은 값 `score` · 같으면 yGa) · 그래도 옛 후보보다 더 지나면 옛 후보(`best` — 차선이 넘친 화면 · 접기와 무관한 원인)
+        //   🔴 끝 차선 값은 위 차선 띠 절이 고른 것(`yGa` · `yH`)을 그대로 쓴다 — 자원 줄 없는 리전의 맨 윗줄 VPC 는 `yH` 가 없다(null · 후보에서 뺀다)
+        const preOf = (yE) => { const m = mid.map((q) => q.slice()); m[m.length - 1][1] = yE; return [[sx, PC.cy + IC / 2], [sx, gy], ...m] }
+        const bandTop = !cwP && lay.grid && lay.right.some((c) => c.key === lk) ? [yGa, yH].filter((y) => y !== null).map((y) => [preOf(y), y]) : null
+        const band = () => { if (bandTop && bs > 0) B.band.push({ l: B.lines[B.lines.length - 1], L: lay, kind: 'top', pres: bandTop, score: (pts) => score(pts, p.cf, lk), oldScore: bs, dxR, yGa }) }
         if (p.cwan) {
           // Cloud WAN(§17.39) = Cloud WAN 색 1.5 · 화살촉 없음(연결 — TGW 어태치먼트와 같다) · 정보창 = 코어 네트워크 · VPC · 세그먼트 · 엣지 위치 · 연결 ID
           const ea = p.ea || {}
@@ -2875,29 +3435,35 @@
               ...(ea.via_eip ? [[NT_T('탄력적 IP'), NT_T('{0} — 엔드포인트로 등록한 탄력적 IP 가 이 인스턴스에 연결되어 있습니다', [ea.via_eip])]] : []),
               ...(xa ? [] : [[NT_T('계정'), `${acctName(G.acct)} → ${acctName(it.acct)}`]])], secs: [] }), true,
           { gae: { what: it.kind === 'ec2' ? NT_T('EC2 인스턴스') : NT_T('로드 밸런서'), name: it.name, region: ea.endpoint_region || '?', eip: ea.via_eip || null } })
-          return
+          band(); return
         }
         if (p.dns) {
           // Route 53 별칭(§17.30) = 영역 색 1.5 · 같은 색 화살촉(이름이 가리키는 쪽) · 정보창 = 영역 · 레코드 이름 · 로드밸런서
           pushLine(p.cf, lk, 'dnsalias', best, () => ({ title: NT_T('Route 53 별칭 → 로드밸런서'), sub: NT_T('이 이름으로 들어온 요청이 이 로드밸런서로 전달됩니다(별칭 레코드)'),
             rows: [[NT_T('호스팅 영역'), a['영역'] || G.name], [NT_T('레코드'), p.rec.join('\n') || '?'], [NT_T('로드밸런서'), it.name], ...(xa ? [] : [[NT_T('계정'), `${acctName(G.acct)} → ${acctName(it.acct)}`]])], secs: [] }), true)
-          return
+          band(); return
         }
         // 오리진 유형(§17.31) — VPC 원본 · 사용자 도메인 → Route 53 별칭 · 없음 = 주소 꼴(#43 · 줄 없음)
         const vw = cfVia(p.via, p.alias); const tw = it.kind === 'ec2' ? NT_T('EC2 인스턴스') : NT_T('로드밸런서')
         pushLine(p.cf, lk, 'cforigin', best, () => ({ title: `CloudFront → ${tw}`, sub: NT_T('오리진 — 이 배포로 들어온 요청을 이 {0}로 전달합니다', [tw]),
           rows: [['CloudFront', a['도메인'] || G.name], [tw, it.name], ...(vw ? [[NT_T('오리진 유형'), vw]] : []), ...(xa ? [] : [[NT_T('계정'), `${acctName(G.acct)} → ${acctName(it.acct)}`]])], secs: [] }), true)
+        band()
       })
     }
     // 다른 계정 TGW 어태치먼트(§17.1 · §17.15 · #75): 포트 위 → 스포크 리전 제 차선 → 계정 사이 길 → 허브 리전 제 차선 → TGW 밑
     for (const x of xAtt) {
       const ys = x.s[1][1]; const [ex, tb] = x.e[0]
-      const mid = x.va === x.ha ? [[leftX(x.va), ys], [leftX(x.va), x.yh]] : accOrd(x.va) < accOrd(x.ha) ? across(x.va, ys, x.ha, x.yh) : across(x.ha, x.yh, x.va, ys).reverse()
-      x.l.pts = [...x.s, ...mid, [ex, x.yh], [ex, tb]]
+      // 같은 계정(다른 리전 상자)이면 왼쪽 틈 차선 **하나**(🔴 옛 판은 두 번 불러 차선 둘을 먹고 두 점의 x 가 6px 달라 비스듬한 마디가 됐다 — `leftNeed` 는 하나로 센다)
+      //   격자 계정(§17.45) = 리전 사이 틈 · 다른 계정의 격자 끝은 줄 틈으로
+      const mid = x.va === x.ha ? inAcct(x.va, x.R, ys, x.RH, x.yh, false) : accOrd(x.va) < accOrd(x.ha) ? xAcross(x.va, x.R, ys, x.ha, x.RH, x.yh, false) : xAcross(x.ha, x.RH, x.yh, x.va, x.R, ys, false).reverse()
+      // 🆕 스포크 쪽(포트 위 → 그 리전 제 차선)도 쌓인 VPC 를 곧게 지나면 VPC 사이 틈으로(§17.1 「틈 길」 — 같은 리전 어태치먼트와 같은 길 찾기 · 차선에서 계정 사이 길 쪽으로 간다)
+      let s = x.s
+      if (B.gr.hit([...x.s, mid[0]], x.p.key, x.p.tgw, true)) { const r = B.gr.esc(x.R, x.s[0][0], x.s[0][1], x.L.ay - 14, ys, mid[0][0]); if (r) s = r }
+      x.l.pts = s === x.s ? [...x.s, ...mid, [ex, x.yh], [ex, tb]] : B.gr.simp([...s, ...mid, [ex, x.yh], [ex, tb]])
     }
     // LB → 대상 선(§17.27) — 다른 선을 다 그은 뒤에 긋는다(먼저 그은 선과 같은 줄로 겹쳐 달리지 않으려고 그 선들을 본다)
     if (M.cnx.length) cnxLines()
-    if (M.lbt.length || M.epp.length || M.vlk.length || M.prx.length || M.ltg.length || M.wfl.length) lbtLines(allLays, regOf)
+    if (M.lbt.length || M.epp.length || M.vlk.length || M.prx.length || M.ltg.length || M.wfl.length || B.band.length) lbtLines(allLays, regOf)
     // 대표로만 있는 것(피어링 연결·인터넷·AWS 서비스…) — 그리지 않는 대리 상자 하나가 모두 대표한다
     addBox('aws:rep', 'aws-rep', 0, 0, 0, 0, synth('aws:rep', 'aws-rep'), null, { hiddenIds: [...M.hidden.keys()] })
     for (const l of B.lines) {
@@ -2922,6 +3488,225 @@
     return { out, W: Wl + OX, H: H + OY }
   }
 
+  // ======================================================================== 리전 안 틈 길(§17.1 「틈 길」 · ✅ 사용자 승인 2026-12-03)
+  // 어태치먼트 · 다른 계정 어태치먼트의 스포크 쪽 · LB → 리전 줄(hub) · 다른 VPC 로 가는 LB 선(cross) · VPC 피어링 세로 — 쌓인 VPC 를 곧게 지나던 마디를
+  //   **VPC 사이 틈**으로 다시 찾는다. 원래 길(곧게 · #74 옛 우회)이 남의 VPC 틀 · 남의 아이콘 · 이름표 · 끝이 없는 리전·계정 틀을 하나도 안 지나면 그대로 둔다
+  //   (작은 화면 바이트 그대로 — 검사 236). 장애물 = 그 리전의 VPC 틀(+6) · 아이콘 그림·이름표 자리(`B.vis` + 4 · 인터넷 칸 · VPC 변의 IGW 이름표 · 리전 자원 줄 …) ·
+  //   VPC 변 포트(반지름 9 + 3). 차선 = VPC 옆 8 부터 · 위·밑 14 부터 4px 씩(VPC 사이 64 · 줄 사이 40 에 다 선다) · 리전 틀 안쪽 8 부터.
+  //   다른 선과는 3px 안에서 나란히 달리지 않는다(먼저 그은 선 · 그 리전의 어태치먼트 차선 = 미리 잡은 자리) · 값 = 길이 + 굽힘마다 30(LB 선과 같다).
+  //   🔴 결정론 — 좌표는 정수 · 정렬 · 힙 동점 = (값, 칸 번호, 축). 같은 그림 → 같은 길
+  // GR_SH = 제 차선이 아닌 줄을 가로로 타는 값(1px 마다 0.05) — 같은 길이면 제 차선(어태치먼트 띠 · 피어링 차선)에서 가로로 간다: 줄 사이 틈 차선 넷을 앞선 선이
+  //   길게 다 먹으면 뒤 선이 나란히 달렸다(합성 sfx5 — 첫 줄 피어링 넷이 줄 사이 틈을 리전 끝까지 탔다)
+  const GR_BEND = 30; const GR_LAP = 1; const GR_SH = 0.05
+  function gapRouter (regs) {
+    const sh = (r, d) => ({ x: r.x + d, y: r.y + d, w: r.w - 2 * d, h: r.h - 2 * d })
+    const inF = (f, [x, y]) => x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h
+    // Liang–Barsky — 선분이 사각형 안을 지나는가(검사 130 과 같은 식 · 변 위도 안이다)
+    const segR = (x1, y1, x2, y2, r) => {
+      let t0 = 0; let t1 = 1; const dx = x2 - x1; const dy = y2 - y1
+      for (const [p, q] of [[-dx, x1 - r.x], [dx, r.x + r.w - x1], [-dy, y1 - r.y], [dy, r.y + r.h - y1]]) {
+        if (p === 0) { if (q < 0) return false; continue }
+        const t = q / p
+        if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t } else { if (t < t0) return false; if (t < t1) t1 = t }
+      }
+      return t1 - t0 > 1e-6
+    }
+    // ① 원래 길을 그대로 둘까 — 검사 130 과 같은 장애물(남의 아이콘 · 이름표 · VPC 이름 · 끝이 없는 계정·리전 틀 · 끝을 담지 않은 VPC 틀)을 하나라도 지나면 다시 찾는다.
+    //   own = 끝을 담은 VPC(어태치먼트 = 첫 점 9px 밑 — 포트 중심이 VPC 위 변) · 그 밖 = 끝이 틀 ±10 안
+    //   장애물 하나 = { r(재는 사각형) · k(끝이면 빼는 열쇠) · f(틀 — 계정·리전 = 끝을 담으면 뺀다 · VPC = 끝을 담으면(own) 빼고 pad 만큼 넓힌다) } · 256px 칸 표로 찾는다
+    //   (선마다 화면의 아이콘·이름표 수천을 다 견주면 30계정에서 배치 한 번에 90ms 가 들었다)
+    const OB = []
+    for (const b of B.boxes.values()) if (/aws-(item|hub|port)/.test(b.kind)) OB.push({ k: b.id, r: sh(b, 2) })
+    for (const [k, rs] of B.vis) for (const r of rs.slice(1)) OB.push({ k, r: sh(r, 1) })
+    for (const rs of regs.values()) for (const R of rs) for (const L of R.lays) if (L.hdr) OB.push({ k: L.v.id, r: sh(L.hdr, 1) })
+    for (const f of B.frames) if (f.kind === 'acct' || f.kind === 'region') OB.push({ f, t: 1, r: sh(f, 2) }); else if (f.kind === 'vpc') OB.push({ f, t: 2, r: sh(f, 2) })
+    const BS = 256; const bk = new Map()
+    OB.forEach((o, i) => { const g = o.t === 2 ? 8 : 0; for (let x = Math.floor((o.r.x - g) / BS); x <= Math.floor((o.r.x + o.r.w + g) / BS); x++) for (let y = Math.floor((o.r.y - g) / BS); y <= Math.floor((o.r.y + o.r.h + g) / BS); y++) push(bk, x * 65536 + y, i) })
+    const seen = new Int32Array(OB.length); let stamp = 0
+    //   pad = 남의 VPC 틀에서 그만큼 떨어져야 한다(어태치먼트 = 5 — 곧은 세로가 윗줄 VPC 오른쪽 변 위를 달리던 것 · #74 옛 우회의 줄 사이 틈 차선이 선마다 4px 위로 가
+    //   윗줄 VPC 밑 변 위를 달리던 것 · 합성 M4) · 없으면 검사 130 그대로(틀 안 2px)
+    const hit = (pts, a, b, att = false, pad = 0) => {
+      const ends = [pts[0], pts[pts.length - 1]]
+      const own = (f) => (att ? inF(f, [ends[0][0], ends[0][1] + 9]) : ends.some((q) => inF(sh(f, -10), q)))
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const [x1, y1] = pts[i]; const [x2, y2] = pts[i + 1]; stamp++
+        for (let cx = Math.floor((Math.min(x1, x2) - 1) / BS); cx <= Math.floor((Math.max(x1, x2) + 1) / BS); cx++) {
+          for (let cy = Math.floor((Math.min(y1, y2) - 1) / BS); cy <= Math.floor((Math.max(y1, y2) + 1) / BS); cy++) {
+            for (const j of bk.get(cx * 65536 + cy) || []) {
+              if (seen[j] === stamp) continue; seen[j] = stamp
+              const o = OB[j]
+              if (o.k !== undefined && (o.k === a || o.k === b)) continue
+              if (o.t === 1 && ends.some((q) => inF(o.f, q))) continue
+              if (o.t === 2 && own(o.f)) continue
+              if (segR(x1, y1, x2, y2, o.t === 2 && pad ? sh(o.f, -pad) : o.r)) return true
+            }
+          }
+        }
+      }
+      return false
+    }
+    // ② 리전마다 장애물 · 격자(필요한 좌표가 없으면 더해서 다시 짓는다 — 끝점 x · 차선 y)
+    const C = new Map()
+    const obsOf = (R) => {
+      const rx = OX + R.X; const ry = OY + R.Y; const out = []
+      const vb = R.lays.map((L) => ({ x: L.ax - 6, y: L.ay - 6, w: L.w + 12, h: L.h + 12 }))
+      out.push(...vb)
+      // 아이콘 그림·이름표 자리 — 그 리전 틀 안 · VPC 틀(+6) 안에 다 든 것은 VPC 가 이미 막는다(VPC 변의 IGW · 그 이름표 · 인터넷 칸 · 리전 자원 줄은 남는다)
+      for (const [k, vs] of B.vis) {
+        const c = B.icon.get(k); if (!c || c.cx < rx || c.cx > rx + R.w || c.cy < ry || c.cy > ry + R.h) continue
+        for (const v of vs) { const r = { x: Math.floor(v.x) - 4, y: Math.floor(v.y) - 4, w: Math.ceil(v.w) + 8, h: Math.ceil(v.h) + 8 }; if (!vb.some((q) => r.x >= q.x && r.y >= q.y && r.x + r.w <= q.x + q.w && r.y + r.h <= q.y + q.h)) out.push(r) }
+      }
+      for (const L of R.lays) for (const p of [...L.ports, ...L.pports]) { const c = B.icon.get(p.key); if (c) out.push({ x: c.cx - 12, y: c.cy - 12, w: 24, h: 24, port: p.key }) }
+      return out
+    }
+    const grid = (R, nx, ny) => {
+      let E = C.get(R)
+      if (E && E.G && nx.every((x) => E.X.has(x)) && ny.every((y) => E.Y.has(y))) return E.G
+      if (!E) {
+        const rx = OX + R.X; const ry = OY + R.Y; const X = new Set(); const Y = new Set(); const obs = obsOf(R)
+        for (let k = 0; k < 6; k++) { X.add(rx + 8 + 4 * k); X.add(rx + R.w - 8 - 4 * k) }
+        for (const L of R.lays) {
+          for (let k = 0; k < 8; k++) { X.add(L.ax - 8 - 4 * k); X.add(L.ax + L.w + 8 + 4 * k) }
+          for (let k = 0; k < 4; k++) { Y.add(L.ay - 14 - 4 * k); Y.add(L.ay + L.h + 14 + 4 * k) }
+          // 끝점 — 포트 x · 포트 없는 피어링의 VPC 밑 가운데
+          for (const p of [...L.ports, ...L.pports]) X.add(L.ax + p.x)
+          X.add(Math.round(L.ax + L.w / 2))
+        }
+        // 차선 — 어태치먼트(그 리전 차선 · TGW 밑 자리) · 리전 줄 밑 LB 차선 · 피어링 차선(리전 내용 밑 · 범위 밖 칸 차선)
+        const lanes = [...[...R.attY.values()].map((y) => ry + y), ...[...Array(R.lbtN || 0)].map((_, k) => Math.round(ry + R.hubTop + IC + 6 + 3 * k)),
+          ...[...Array(R.peerN + 1)].map((_, k) => ry + R.contentBottom + 20 + PEER_LANE * k), ry + R.contentBottom + 28 + R.peerPL]
+        for (const y of lanes) Y.add(y)
+        for (const x of R.attE.values()) X.add(rx + x)
+        // 작은 장애물(인터넷 칸 · IGW 이름표 …)의 옆 차선 — VPC 들이 선 곳만(리전 자원 줄은 차선 띠 위다 — 이 길은 그 띠 밑에서 끝난다)
+        const yF = ry + R.y0 - 30
+        for (const o of obs) if (o.w < 400 && !o.port && o.y + o.h > yF) for (let k = 0; k < 2; k++) { X.add(o.x - 4 * k); X.add(o.x + o.w + 4 * k) }
+        E = { X, Y, obs, rx, ry, w: R.w, h: R.h, G: null, lanes }; C.set(R, E)
+      }
+      for (const x of nx) E.X.add(x); for (const y of ny) E.Y.add(y)
+      const xs = [...E.X].filter((x) => x >= E.rx + 8 && x <= E.rx + E.w - 8).sort((a, b) => a - b)
+      const ys = [...E.Y].filter((y) => y >= E.ry + REG_HDR && y <= E.ry + E.h - 6).sort((a, b) => a - b)
+      const nX = xs.length; const nY = ys.length; const id = (i, j) => i * nY + j
+      const ok = new Uint8Array(nX * nY); const bh = new Uint8Array(nX * nY); const bv = new Uint8Array(nX * nY)
+      const rowO = ys.map((y) => E.obs.filter((r) => y > r.y && y < r.y + r.h)); const colO = xs.map((x) => E.obs.filter((r) => x > r.x && x < r.x + r.w))
+      for (let j = 0; j < nY; j++) {
+        const ro = rowO[j]
+        for (let i = 0; i < nX; i++) {
+          const x = xs[i]; ok[id(i, j)] = ro.some((r) => x > r.x && x < r.x + r.w) ? 0 : 1
+          if (i + 1 < nX) { const x2 = xs[i + 1]; bh[id(i, j)] = ro.some((r) => Math.max(r.x, x) < Math.min(r.x + r.w, x2)) ? 1 : 0 }
+        }
+      }
+      for (let i = 0; i < nX; i++) { const co = colO[i]; for (let j = 0; j + 1 < nY; j++) { const y = ys[j]; const y2 = ys[j + 1]; bv[id(i, j)] = co.some((r) => Math.max(r.y, y) < Math.min(r.y + r.h, y2)) ? 1 : 0 } }
+      // 차선 줄 — 그 리전의 어태치먼트 차선 · 리전 줄 밑 LB 차선 · 피어링 차선(리전 내용 밑)은 가로로 타지 않는다(다른 선의 제 차선 · 아직 안 그은 선도) · 제 차선만 도착 줄로 쓴다(`own`)
+      const res = new Uint8Array(nY); const ra = E.lanes
+      for (let j = 0; j < nY; j++) if (ra.some((y) => Math.abs(y - ys[j]) <= 2)) res[j] = 1
+      const N = nX * nY
+      E.G = { R, xs, ys, nX, nY, id, ok, bh, bv, res, xi: new Map(xs.map((x, i) => [x, i])), yi: new Map(ys.map((y, j) => [y, j])),
+        oh: new Uint8Array(N), ov: new Uint8Array(N), seen: new WeakMap(), best: new Float64Array(N * 2).fill(Infinity), prev: new Int32Array(N * 2).fill(-1) }
+      return E.G
+    }
+    // ③ 앞서 그은 선의 곧은 마디 — 격자 칸 사이 토막마다 「3px 안에서 나란히 달린다(= 포개짐)」를 표시한다(그은 선 = `B.lines` · 아직 그 격자에 안 넣은 선만 · 바뀐 선도 다시 넣는다)
+    const lo = (a, v) => { let l = 0; let h = a.length; while (l < h) { const m = (l + h) >> 1; if (a[m] < v) l = m + 1; else h = m } return l }
+    const mark = (G, pts) => {
+      const { xs, ys, nX, nY, id, oh, ov } = G
+      for (let k = 1; k < pts.length; k++) {
+        const [x1, y1] = pts[k - 1]; const [x2, y2] = pts[k]
+        if (Math.abs(y1 - y2) < 0.01 && Math.abs(x1 - x2) > 0.01) {
+          const a = Math.min(x1, x2); const b = Math.max(x1, x2)
+          for (let j = lo(ys, y1 - 2); j < nY && ys[j] <= y1 + 2; j++) for (let i = Math.max(0, lo(xs, a) - 1); i + 1 < nX && xs[i] < b; i++) if (Math.min(b, xs[i + 1]) - Math.max(a, xs[i]) > 0.5) oh[id(i, j)] = 1
+        } else if (Math.abs(x1 - x2) < 0.01 && Math.abs(y1 - y2) > 0.01) {
+          const a = Math.min(y1, y2); const b = Math.max(y1, y2)
+          for (let i = lo(xs, x1 - 2); i < nX && xs[i] <= x1 + 2; i++) for (let j = Math.max(0, lo(ys, a) - 1); j + 1 < nY && ys[j] < b; j++) if (Math.min(b, ys[j + 1]) - Math.max(a, ys[j]) > 0.5) ov[id(i, j)] = 1
+        }
+      }
+    }
+    const sync = (G) => { for (const l of B.lines) if (l.pts && G.seen.get(l) !== l.pts) { G.seen.set(l, l.pts); mark(G, l.pts) } }
+    // ④ 길 찾기 — 상태 = (칸, 마지막 축) · 출발 = 한 점(축 = 그 점에 들어온 방향) · 도착 = 한 줄(gj · 들어가는 방향 gd · 값 = bias(x)) 또는 한 칸(gm) ·
+    //   A*(하한 = 남은 세로 + 남은 가로 — 도착 줄에서 tx 까지 가로가 남으므로 그 하한이 맞다) · 값·앞 칸 표는 격자마다 한 벌(건드린 칸만 되돌린다)
+    const DIRS = [['R', 1, 0, 0], ['L', -1, 0, 0], ['D', 0, 1, 1], ['U', 0, -1, 1]]
+    // 힙 = 값(f) 오름 · 같으면 간 거리(c) 큰 쪽(깊은 쪽 먼저 — 같은 값 평지를 다 뒤지지 않는다) · 같으면 상태 번호(결정론) — 배열 셋에 담는다(걸음마다 새 배열을 만들지 않는다)
+    const HF = []; const HC = []; const HS = []
+    const hl = (i, k) => (HF[i] !== HF[k] ? HF[i] < HF[k] : HC[i] !== HC[k] ? HC[i] > HC[k] : HS[i] < HS[k])
+    const hsw = (i, k) => { let t = HF[i]; HF[i] = HF[k]; HF[k] = t; t = HC[i]; HC[i] = HC[k]; HC[k] = t; t = HS[i]; HS[i] = HS[k]; HS[k] = t }
+    const hpush = (f, c, st) => { HF.push(f); HC.push(c); HS.push(st); let i = HF.length - 1; while (i > 0) { const q = (i - 1) >> 1; if (!hl(i, q)) break; hsw(i, q); i = q } }
+    let PF = 0; let PC = 0   // 마지막으로 꺼낸 값 · 간 거리
+    const hpop = () => {
+      const n = HF.length - 1; hsw(0, n); PF = HF.pop(); PC = HC.pop(); const st = HS.pop()
+      let i = 0; for (;;) { const l = 2 * i + 1; const r = l + 1; let m = i; if (l < HF.length && hl(l, m)) m = l; if (r < HF.length && hl(r, m)) m = r; if (m === i) break; hsw(i, m); i = m }
+      return st
+    }
+    const DX = [1, -1, 0, 0]; const DY = [0, 0, 1, -1]; const DA = [0, 0, 1, 1]; const DK = ['R', 'L', 'D', 'U']
+    // soft = 다른 선과 나란히 달리는 토막도 지나되 1px 마다 30(LB 선 `LBT_LAP` 과 같다) — 막힌 길이 없을 때만(그래도 남의 VPC 틀 · 아이콘 · 이름표는 지나지 않는다)
+    const astar = (G, s, goal, hx, hy, soft = false) => {
+      const { xs, ys, nX, nY, ok, bh, bv, oh, ov, res, best, prev } = G; const touched = []
+      const gm = goal.gm; const gj = goal.gj; const gs = goal.gs; const gd = goal.gd; const bias = goal.bias; const own = goal.own ?? -1
+      const H = (i, j) => Math.abs(ys[j] - hy) + Math.abs(xs[i] - hx)
+      HF.length = 0; HC.length = 0; HS.length = 0
+      const n0 = s.i * nY + s.j; best[n0 * 2 + s.ax] = 0; touched.push(n0 * 2 + s.ax); hpush(H(s.i, s.j), 0, n0 * 2 + s.ax)
+      let doneSt = -1; let doneM = -1; let doneCost = Infinity
+      while (HF.length) {
+        const st = hpop(); const c = PC; if (c > best[st]) continue; if (PF >= doneCost) break
+        const n = st >> 1; const ax = st & 1; const i = (n / nY) | 0; const j = n - i * nY
+        for (let q = 0; q < 4; q++) {
+          const dx = DX[q]; const dy = DY[q]; const i2 = i + dx; const j2 = j + dy; if (i2 < 0 || j2 < 0 || i2 >= nX || j2 >= nY) continue
+          const m = i2 * nY + j2; if (!ok[m]) continue
+          let lap = 0
+          if (dx) { const e = (dx > 0 ? i : i2) * nY + j; if (bh[e] || (res[j] && j !== own)) continue; if (oh[e]) { if (!soft) continue; lap = 1 } } else { const e = i * nY + (dy > 0 ? j : j2); if (bv[e]) continue; if (ov[e]) { if (!soft) continue; lap = 1 } }
+          const nax = DA[q]; const len = dx ? Math.abs(xs[i2] - xs[i]) : Math.abs(ys[j2] - ys[j])
+          const nc = c + len * (1 + GR_LAP * lap + (dx && j !== own ? GR_SH : 0)) + (nax !== ax ? GR_BEND : 0)
+          if (gs ? gs.has(m) : gm === undefined ? j2 === gj : m === gm) {
+            const dk = DK[q]; if (gd && !gd.includes(dk)) continue
+            const tot = nc + (gs ? gs.get(m) : 0) + (bias ? bias(xs[i2], dk) : 0); if (tot < doneCost) { doneCost = tot; doneSt = st; doneM = m }
+            continue
+          }
+          const s2 = m * 2 + nax
+          if (nc < best[s2]) { if (best[s2] === Infinity) touched.push(s2); best[s2] = nc; prev[s2] = st; hpush(nc + H(i2, j2), nc, s2) }
+        }
+      }
+      let pts = null
+      if (doneM >= 0) {
+        const nodes = [doneM]; let t = doneSt; while (t >= 0) { nodes.push(t >> 1); t = prev[t] }
+        nodes.reverse(); pts = []
+        for (const n of nodes) { const p = [xs[(n / nY) | 0], ys[n % nY]]; const q = pts[pts.length - 1]; if (!q || q[0] !== p[0] || q[1] !== p[1]) pts.push(p) }
+      }
+      for (const t of touched) { best[t] = Infinity; prev[t] = -1 }
+      return pts
+    }
+    const simp = (pts) => {
+      const out = []
+      for (const p of pts) {
+        const q = out[out.length - 1]; if (q && q[0] === p[0] && q[1] === p[1]) continue
+        if (out.length >= 2) { const a = out[out.length - 2]; if ((a[0] === q[0] && q[0] === p[0]) || (a[1] === q[1] && q[1] === p[1])) { out[out.length - 1] = p; continue } }
+        out.push(p)
+      }
+      return out
+    }
+    // 띠까지(esc) — 출발 = VPC 변 포트·출구 바깥 (x0, y0)에서 sy(위 = VPC 위 − 14 · 밑 = VPC 밑 + 14)로 곧게 · 도착 = 차선 y(위로 · 밑으로 들어간다) ·
+    //   tx = 그 차선에서 다음에 갈 x(그만큼 가로가 길다 · 같은 x 면 굽힘 없음). extra = 아직 안 그은 제 다른 마디(피어링의 다른 쪽) · 돌려줌 = 출발점부터 차선 위 도착점까지(없으면 null)
+    const esc = (R, x0, y0, sy, ly, tx, extra) => {
+      const G = grid(R, [x0], [sy, ly]); sync(G); if (extra) mark(G, extra)
+      const si = G.xi.get(x0); const sj = G.yi.get(sy); const gj = G.yi.get(ly); if (si === undefined || sj === undefined || gj === undefined || !G.ok[G.id(si, sj)]) return null
+      const up = ly < sy; const ti = G.xi.get(tx)
+      // tx 가 그 리전 안이면 도착 = (tx, 차선) 한 칸 — 차선을 타고 와도 된다(제 차선만 · 그 끝에서 위로 꺾는 값 30) · 밖이면(계정 사이 길) 차선 줄 아무 칸 + 남은 가로
+      const goal = ti !== undefined ? { gm: G.id(ti, gj), own: gj, gd: up ? 'URL' : 'DRL', bias: (x, dk) => (dk === 'U' || dk === 'D' ? 0 : GR_BEND) }
+        : { gj, gd: up ? 'U' : 'D', bias: (x) => Math.abs(x - tx) + 2 * GR_BEND }
+      // 막힌 칸만 피해서 못 가면(차선이 다 찼다) 나란히 달리는 값을 물고 다시 찾는다 — 남의 VPC 를 지나는 옛 길로 두지 않는다
+      let r = astar(G, { i: si, j: sj, ax: 1 }, goal, tx, ly)
+      if (!r) r = astar(G, { i: si, j: sj, ax: 1 }, goal, tx, ly, true)
+      return r ? simp([[x0, y0], ...r]) : null
+    }
+    // 두 점 사이(pp — 다른 VPC 로 가는 LB 선) — 출발·도착 = VPC 위 변 바깥(위 − 14) · 그 사이 VPC 틈으로
+    //   도착 = 대상 VPC 위 바깥(위 − 14) 줄의 들어갈 자리들(bx · 값 = 그 자리에서 고른 자리까지 · 위에서 내려오면 굽힘 없음) — 앞선 선이 그 줄을 탔으면 다른 자리로 ·
+    //   soft = 나란히 달리는 값을 물고 찾는다(막힌 칸만 피해서는 길이 없을 때만)
+    const pp = (R, a, bx, by, bv, soft = false) => {
+      const G = grid(R, [a[0], ...bx], [a[1], by]); sync(G)
+      const si = G.xi.get(a[0]); const sj = G.yi.get(a[1]); const gj = G.yi.get(by)
+      if ([si, sj, gj].some((v) => v === undefined) || !G.ok[G.id(si, sj)]) return null
+      const gs = new Map(); for (const x of bx) { const i = G.xi.get(x); if (i !== undefined) gs.set(G.id(i, gj), bv(x)) }
+      return astar(G, { i: si, j: sj, ax: 1 }, { gs, gd: 'DRL', bias: (x, dk) => (dk === 'D' ? 0 : GR_BEND) }, a[0], by, soft)
+    }
+    return { hit, esc, pp, simp }
+  }
+
   // ======================================================================== LB → 대상 선(§17.27)
   // (LB 칸, 대상 칸) 마다 선 하나 · 길 = VPC 안 **틈의 좌표**(AZ 줄 사이 · 서브넷 칸 사이 · 아이콘 칸 경계 · 서브넷 이름 줄 · 오른쪽 열
   // 가장자리)로 만든 격자에서 굽힘을 아끼는 가장 짧은 길. 남의 아이콘 그림·이름표·포트·VPC·서브넷·AZ 이름은 지나지 않는다(§17.14 · 검사 130).
@@ -2932,6 +3717,9 @@
   //   실측 2026-10-20). 40 이면 포개짐은 없지만 굽힘 상한이 이 픽스처에서 한 번도 걸리지 않아 브레이크 `148-굽힘상한없음` 이 죽었다 → 30 = 둘 다 산다
   //   (2.8.0 브레이크 `148-포개짐값작음` 을 이 값에 다시 걸었다)
   const LBT_BEND = 30; const LBT_LAP = 30; const LBT_BMAX = 6
+  // 접은 열 띠 선(§17.4)의 바깥 길 몫 — 끝 차선·위 띠·오른쪽 밖은 제 차선이라 VPC 안 걸음의 반값으로 센다: 칸에서 가까운 문으로 나가 바깥 차선을 탄다
+  //   (같은 값이면 안에서 돌든 밖에서 돌든 같은 값이 되어 길 찾기가 그 평평한 값 전부를 뒤졌다 — P08b-80 실측 2026-12-02 길 하나에 1만 칸)
+  const BAND_B = 0.5
   const LBT_KIND = { instance: NT_T('인스턴스'), ip: 'IP', lambda: 'Lambda', alb: 'ALB' }
   // 엔진 `unresolved_targets` 의 까닭 코드 → 사람 말(ADR 0002 §8). 모르는 코드 = 「<코드> — 수집하지 않는 서비스」(코드를 지우지 않는다)
   const LBT_WHY = { not_collected: NT_T('이 수집본에 없는 리소스 — 수집 범위 밖이거나 수집하지 않았습니다'), not_in_scope: NT_T('수집 범위 밖 계정·리전'),
@@ -3119,11 +3907,19 @@
       if (Math.abs(p[1] - q[1]) < 0.01) push(SH, Math.round(p[1]), [Math.min(p[0], q[0]), Math.max(p[0], q[0])])
       else if (Math.abs(p[0] - q[0]) < 0.01) push(SV, Math.round(p[0]), [Math.min(p[1], q[1]), Math.max(p[1], q[1])])
     }
-    for (const l of B.lines) if (l.pts) for (let i = 1; i < l.pts.length; i++) addSeg(l.pts[i - 1], l.pts[i])
+    // 띠 선(§17.4 접은 열)의 자리 잡은 pts 는 아직 길이 아니다 — 아래에서 긋고 나서 넣는다
+    const bandL = new Set(B.band.map((b) => b.l))
+    for (const l of B.lines) if (l.pts && !bandL.has(l)) for (let i = 1; i < l.pts.length; i++) addSeg(l.pts[i - 1], l.pts[i])
     const lap = (m, c, lo, hi) => { let s = 0; for (let d = -2; d <= 2; d++) for (const [a, b] of m.get(c + d) || []) { const o = Math.min(hi, b) - Math.max(lo, a); if (o > 0) s += o } return s }
     // ⑤ 격자 — VPC 마다 한 벌(그 VPC 에 닿는 선들의 끝점 좌표를 다 넣는다)
     const plan = []; const extra = new Map()
     const ext = (vid, pts) => { for (const p of pts) push(extra, vid, p) }
+    // 띠 선의 끝 = 그 칸(LB)의 변(들어오는 선 — 같은 칸에 닿는 몇 번째 선인가로 벌린다) · IGW 선은 위 띠 높이도 격자에 넣는다
+    for (const b of B.band) {
+      // 바깥 선(CloudFront·Route 53·Global Accelerator)은 위·오른쪽 변으로만 들어온다(검사 139·150 — 접기 전과 같은 두 변) · IGW 선은 왼쪽 변도(접기 전 = 왼쪽)
+      b.st = sides(b.l.b, b.kind === 'feed' ? ['up', 'left', 'right'] : ['up', 'right'], nxtF(fanIn, b.l.b))
+      ext(b.L.v.id, [...b.st.map((q) => [q.x, q.y]), ...(b.kind === 'feed' ? [[b.x0, b.y]] : [])])
+    }
     for (const g of groups) {
       if (g.kind === 'reni') {
         // 출발 = 서브넷 테두리(오른쪽 · 왼쪽 = 머리 줄 높이 · 아래 = 오른쪽 끝에서 안쪽 4px) — 바깥 3px 의 틈에서 시작해 테두리까지 잇는다
@@ -3179,6 +3975,11 @@
       for (const b of L.azb) { ix(ax + b.x - 3); ix(ax + b.x - 6); ix(ax + b.x + b.w + 3); ix(ax + b.x + b.w + 6); iy(ay + b.y - 3); iy(ay + b.y - 7); iy(ay + b.y + b.h + 3); iy(ay + b.y + b.h + 7) }
       for (const sb of L.subs) { ix(ax + sb.x - 3); ix(ax + sb.x - 11); ix(ax + sb.x + sb.w + 3); ix(ax + sb.x + sb.w + 11); ix(ax + sb.x + 4); ix(ax + sb.x + sb.w - 4); iy(ay + sb.y + 9); iy(ay + sb.y + 13); iy(ay + sb.bottom + 3) }
       for (const c of L.cells) { ix(ax + c.x); ix(ax + c.x + CW); iy(ay + c.y - 1); iy(ay + c.y + CH + 1) }
+      // 같은 글자 때문에 이름을 단 칸(§17.5 · `fitIcons` 의 `idn`) — 둘째 줄이 그 칸 밑 틈을 차지해 한 줄 이름표 밑으로 지나던 선이 막힌다 →
+      //   그 칸 밑에 차선 하나를 더 둔다(검사 148 lbt 「8px 넘게 포개짐 0」 실측 2026-11-30). 이름을 달지 않은 화면의 격자는 그대로(바이트 동일)
+      for (const c of L.cells) if (c.idn) iy(ay + c.y + CH + 4)
+      // 접은 열(§17.4)의 칸 사이 틈 — 양쪽 칸 경계에 더해 가로 틈은 6px · 세로 틈은 5px 마다 차선(나란히 가는 선이 한 줄로 포개지지 않게 · `LBT_LAP`)
+      if (L.grid) for (const c of L.right) { if (c.gc) for (let d = 6; d < GC; d += 6) ix(ax + c.x - d); if (c.gr) for (let d = 5; d < GR; d += 5) iy(ay + c.y - d) }
       for (const [x, y] of extra.get(L.v.id) || []) { ix(x); iy(y) }
       const xs = [...X].filter((x) => x > ax && x < ax + L.w).sort((a, b) => a - b)
       const ys = [...Y].filter((y) => y > ay && y < ay + L.h).sort((a, b) => a - b)
@@ -3195,13 +3996,21 @@
     }
     // ⑥ 길 찾기 — 상태 = (칸, 마지막 축) · 힙 = (값, 칸, 축) 순(결정론). 출발 = 끝점 변에서 바깥 방향으로만 · 도착 = 정해진 방향으로만
     const DIRS = { R: [1, 0, 0], L: [-1, 0, 0], D: [0, 1, 1], U: [0, -1, 1] }
+    const DIRL = Object.entries(DIRS)   // 같은 순서(R · L · D · U) — 걸음마다 배열을 새로 만들지 않는다
     // 🔵 굽힘 수도 상태에 넣는다(2.8.0) — 값(굽힘 30 · 포개짐 20/px)만으로는 막힌 격자에서 굽힘 7 인 길이 「가장 싸다」가 됐다(검사 148 ·
     //   lbt 픽스처에 전역 줄·VPC Lambda 가 들어간 뒤 `web-alb → lbt-eks` 가 세 조합에서 7). 굽힘 6 을 넘는 걸음은 아예 없다
     const K = LBT_BMAX + 1
     const SI = (n, ax, b) => (n * 2 + ax) * K + b
-    const route = (G2, starts, goals) => {
+    // `hy`·`hx`(무게 `wy`·`wx`) = 접은 열 띠 선(§17.4) — 남은 값의 하한 wy·|y − hy| + wx·|x − hx| 로 뒤진다(A* · 도착 값의 바깥 길 몫이 그 무게라 하한이 맞다).
+    //   없으면 0 = 옛 다익스트라 그대로(접기 전 화면의 길은 바이트 그대로)
+    const route = (G2, starts, goals, bmax = LBT_BMAX, hy = null, hx = null, wy = 1, wx = 1) => {
       const { xs, ys, nx, ny, id, ok, bh, bv } = G2
-      const best = new Float64Array(nx * ny * 2 * K).fill(Infinity); const prev = new Int32Array(nx * ny * 2 * K).fill(-1)
+      const H = hy === null ? () => 0 : (j, i) => wy * Math.abs(ys[j] - hy) + (hx === null ? 0 : wx * Math.abs(xs[i] - hx))
+      // 값·앞 칸 표는 격자마다 한 벌을 다시 쓴다 — 건드린 칸만 되돌린다(접은 열의 띠 선 수십 개가 길마다 수십만 칸 표를 새로 만들지 않게 · 결과는 같다)
+      const NS = nx * ny * 2 * K
+      if (!G2.best || G2.best.length !== NS) { G2.best = new Float64Array(NS).fill(Infinity); G2.prev = new Int32Array(NS).fill(-1) }
+      const best = G2.best; const prev = G2.prev; const touched = []
+      const lapC = new Float64Array(nx * ny * 2).fill(-1)
       const heap = []
       const less = (a, b) => (a[0] !== b[0] ? a[0] < b[0] : a[1] !== b[1] ? a[1] < b[1] : a[2] !== b[2] ? a[2] < b[2] : a[3] < b[3])
       const hpush = (v) => { heap.push(v); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (!less(heap[i], heap[p])) break; [heap[i], heap[p]] = [heap[p], heap[i]]; i = p } }
@@ -3211,24 +4020,27 @@
       for (const s of starts) {
         const i = G2.xi.get(s.x); const j = G2.yi.get(s.y); if (i === undefined || j === undefined || !ok[id(i, j)]) continue
         const n = id(i, j); sdir.set(n, s.dir); const ax = DIRS[s.dir][2]; const c0 = s.cost || 0
-        if (c0 < best[SI(n, ax, 0)]) { best[SI(n, ax, 0)] = c0; hpush([c0, n, ax, 0]) }
+        if (c0 < best[SI(n, ax, 0)]) { best[SI(n, ax, 0)] = c0; touched.push(SI(n, ax, 0)); hpush([c0 + H(j, i), n, ax, 0, c0]) }
       }
       let done = null; let doneCost = Infinity
       while (heap.length) {
-        const [c, n, ax, b] = hpop()
+        const [f, n, ax, b, c] = hpop()
         const cur = SI(n, ax, b)
         if (c > best[cur]) continue
-        if (c >= doneCost) break
+        if (f >= doneCost) break
         const i = Math.floor(n / ny); const j = n % ny
-        for (const [dk, [dx, dy, nax]] of Object.entries(DIRS)) {
+        for (const [dk, [dx, dy, nax]] of DIRL) {
           if (prev[cur] < 0 && sdir.has(n) && dk !== sdir.get(n)) continue   // 출발점 = 바깥 방향 하나(첫 걸음의 축 = 출발 축 → 굽힘 0)
-          const nb = b + (nax !== ax ? 1 : 0); if (nb > LBT_BMAX) continue
+          const nb = b + (nax !== ax ? 1 : 0); if (nb > bmax) continue
           const i2 = i + dx; const j2 = j + dy; if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny) continue
           const m = id(i2, j2); if (!ok[m]) continue
           if (dx && bh[id(Math.min(i, i2), j)]) continue
           if (dy && bv[id(i, Math.min(j, j2))]) continue
           const len = Math.abs(xs[i2] - xs[i]) + Math.abs(ys[j2] - ys[j])
-          const pen = dx ? lap(SH, ys[j], Math.min(xs[i], xs[i2]), Math.max(xs[i], xs[i2])) : lap(SV, xs[i], Math.min(ys[j], ys[j2]), Math.max(ys[j], ys[j2]))
+          // 포개짐 값은 칸 사이 한 토막(가로 · 세로)마다 한 번 센다 — 한 길 찾기 안에서는 앞서 그은 선이 그대로라 같은 토막은 같은 값이다(축·굽힘 상태 14 벌이 같은 값을 다시 세지 않게)
+          const ek = dx ? id(Math.min(i, i2), j) * 2 : id(i, Math.min(j, j2)) * 2 + 1
+          let pen = lapC[ek]
+          if (pen < 0) { pen = dx ? lap(SH, ys[j], Math.min(xs[i], xs[i2]), Math.max(xs[i], xs[i2])) : lap(SV, xs[i], Math.min(ys[j], ys[j2]), Math.max(ys[j], ys[j2])); lapC[ek] = pen }
           const nc = c + len + LBT_LAP * pen + (nax !== ax ? LBT_BEND : 0)
           const g = gmap.get(m)
           if (g) {
@@ -3238,12 +4050,13 @@
             continue
           }
           const si = SI(m, nax, nb)
-          if (nc < best[si]) { best[si] = nc; prev[si] = cur; hpush([nc, m, nax, nb]) }
+          if (nc < best[si]) { best[si] = nc; prev[si] = cur; touched.push(si); hpush([nc + H(j2, i2), m, nax, nb, nc]) }
         }
       }
+      const nodes = []
+      if (done) { nodes.push(done.m); let s = done.from; while (s >= 0) { nodes.push(Math.floor(s / (2 * K))); s = prev[s] } }
+      for (const t of touched) { best[t] = Infinity; prev[t] = -1 }
       if (!done) return null
-      const nodes = [done.m]; let s = done.from
-      while (s >= 0) { nodes.push(Math.floor(s / (2 * K))); s = prev[s] }
       nodes.reverse()
       const pts = []
       for (const n of nodes) { const p = [xs[Math.floor(n / ny)], ys[n % ny]]; if (!pts.length || pts[pts.length - 1][0] !== p[0] || pts[pts.length - 1][1] !== p[1]) pts.push(p) }
@@ -3270,6 +4083,35 @@
     for (const p of plan) if (p.mode === 'hub') inHub.set(p.g.b, (inHub.get(p.g.b) || 0) + 1)
     const seenHub = new Map()
     const chipTodo = []
+    // 띠 선(§17.4 접은 열) — 바깥 길은 그대로 두고 VPC 안을 이 길 찾기로 긋는다: 칸 변에서 띠까지(IGW 선 = VPC 머리 밑 위 띠 · 띠에는 위로 닿는다
+    //   = T 자 갈림 · 바깥 선 = VPC 위 변 바로 아래 줄 · 그 위는 VPC 바로 위 틈 yGa). 띠까지 길이(값) = 바깥 끝에서 그 x 까지 · 못 찾으면 자리 잡은 곧은 끝 그대로 · IGW 선 굽힘 ≤ 6 = 띠 들머리·내려가는 모서리 둘 + VPC 안 몫 LBT_BMAX − 2
+    for (const b of B.band) {
+      const G2 = gridOf(b.L); const st = b.st.map((q, i) => ({ ...q, cost: i }))
+      let pts = null
+      if (b.kind === 'feed') {
+        const r = route(G2, st, G2.xs.filter((x) => x > b.x0).map((x) => ({ x, y: b.y, dir: 'U', bias: BAND_B * (x - b.x0) })), LBT_BMAX - 2, b.y, b.x0, 1, BAND_B)
+        if (r) pts = simplify([...b.l.pts.slice(0, 2), ...r.pts.slice().reverse()])
+      } else {
+        // 바깥 선의 굽힘 상한 8(검사 73 — CloudFront 원본·별칭·가속기) = 접두 굽힘 + 내려오는 모서리 둘 + VPC 안 굽힘 → VPC 안 몫만큼만 꺾는다(못 찾으면 옛 후보 — 몫을 넘겨 다시 찾으면 8 을 넘는다)
+        // 들어가는 문 둘 — VPC 위 변(포트·VPC 이름이 없는 x · 끝 차선에서 곧게 내려온다) · VPC 오른쪽 변(옛 「오른쪽 밖으로 돌아」 자리 dxR 에서 내려와 그 줄 틈으로 들어온다)
+        const pre0 = b.pres[0][0]; const xl = pre0[pre0.length - 1][0]; const hyT = Math.round(b.L.ay + 18); const xR = Math.round(b.L.ax + b.L.w - 4)
+        const exT = topExits(G2, (x) => BAND_B * Math.abs(x - xl)).map((e) => ({ ...e, dir: 'U' }))
+        const exR = G2.ys.filter((y) => y > b.L.ay + VPC_HDR && y < b.L.ay + b.L.h).map((y) => ({ x: xR, y, dir: 'R', bias: BAND_B * (y - b.yGa) }))
+        // (끝 차선 둘) × (문 둘) — 남을 덜 지나는 것(같으면 위 문 · yGa · 위 문이 남을 안 지나면 오른쪽 문은 찾지 않는다) · 한 줄일 때의 두 후보(그 값 `b.oldScore`)보다
+        //   더 지나면 옛 후보 그대로(차선이 넘친 화면 — 끝 차선이 VPC 위 다른 줄을 지나는 것은 접기와 무관한 원인이다)
+        let bs = Infinity
+        const take = (c) => { const sc = b.score(c); if (sc < bs) { bs = sc; pts = c } }
+        const rT = route(G2, st, exT, Math.max(0, 8 - pre0.length), hyT, xl, 1, BAND_B)
+        if (rT) for (const [pre, yE] of b.pres) take(simplify([...pre, [rT.goal.x, yE], ...rT.pts.slice().reverse()]))
+        if (bs > 0) {
+          const rR = route(G2, st, exR, Math.max(0, 7 - pre0.length), b.yGa, xR, BAND_B, 1)
+          if (rR) for (const [pre, yE] of b.pres) take(simplify([...pre, [b.dxR, yE], [b.dxR, rR.goal.y], ...rR.pts.slice().reverse()]))
+        }
+        if (pts && bs > b.oldScore) pts = null
+      }
+      if (pts) b.l.pts = pts
+      for (let i = 1; i < b.l.pts.length; i++) addSeg(b.l.pts[i - 1], b.l.pts[i])
+    }
     for (const p of plan) {
       const g = p.g; const G2 = gridOf(p.L)
       // 출발 변 값에 작은 차이(위 변 < 왼쪽 < 오른쪽) — 같은 값이면 결정론이 힙 순서에만 기댄다
@@ -3287,11 +4129,25 @@
         const lane = Math.round(OY + R.Y + R.hubTop + IC + 6 + 3 * nxt(hubN, R.region))
         const r = route(G2, st, topExits(G2, (x) => Math.abs(x - tx))); if (!r) continue
         pts = simplify([...r.pts, [r.goal.x, lane], [tx, lane], [tx, hb]])
+        // 🆕 VPC 위 → 리전 줄 밑 차선의 세로가 윗줄 VPC 를 곧게 지나면 VPC 사이 틈으로(§17.1 「틈 길」 · 어태치먼트와 같은 길 찾기)
+        if (B.gr.hit([[r.goal.x, p.L.ay], [r.goal.x, lane], [tx, lane], [tx, hb]], g.a, g.b)) {
+          const e = B.gr.esc(R, r.goal.x, p.L.ay, p.L.ay - 14, lane, tx); if (e) pts = simplify([...r.pts, ...e, [tx, lane], [tx, hb]])
+        }
       } else if (p.mode === 'cross') {
         const T2 = gridOf(p.T); const lane = Math.round(Math.min(p.L.ay, p.T.ay) - 8 - 3 * nxt(crossN, p.L.v.id < p.T.v.id ? p.L.v.id : p.T.v.id))
         const ra = route(G2, st, topExits(G2, (x) => Math.abs(x - (p.T.ax + p.T.w / 2)))); if (!ra) continue
         const rb = route(T2, topExits(T2, (x) => Math.abs(x - ra.goal.x)).map((e) => ({ ...e, dir: 'D', cost: e.bias })), p.goals); if (!rb) continue
         pts = simplify([...ra.pts, [ra.goal.x, lane], [rb.pts[0][0], lane], ...rb.pts])
+        // 🆕 두 VPC 가 다른 줄이면 그 사이 세로·가로가 남의 VPC 를 지난다 — 두 VPC 위 바깥(위 − 14)을 VPC 사이 틈으로 잇는다(§17.1 「틈 길」)
+        const xb = rb.pts[0][0]
+        if (B.gr.hit([[ra.goal.x, p.L.ay], [ra.goal.x, lane], [xb, lane], [xb, p.T.ay]], g.a, g.b)) {
+          //   들어가는 자리 = 대상 VPC 위 변 출구 아무 데나(값 = 고른 자리 xb 에서 먼 만큼 — 앞선 선이 그 위 차선을 탔으면 다른 자리로) · 고른 자리가 바뀌면 VPC 안 길을 그 자리에서 다시 찾는다
+          const Rg = regOf(g.lb.region); const a0 = [ra.goal.x, p.L.ay - 14]; const xe = topExits(T2, () => 0).map((u) => u.x)
+          let e = B.gr.pp(Rg, a0, xe, p.T.ay - 14, (x) => Math.abs(x - xb)) || B.gr.pp(Rg, a0, [xb], p.T.ay - 14, () => 0, true)
+          const x2 = e && e[e.length - 1][0]; const r2 = !e ? null : x2 === xb ? rb : route(T2, [{ x: x2, y: Math.round(p.T.ay + 18), dir: 'D', cost: 0 }], p.goals)
+          if (!r2) e = null
+          if (e) pts = simplify([...ra.pts, ...e, ...r2.pts])
+        }
       }
       if (!pts || pts.length < 2) continue
       for (let i = 1; i < pts.length; i++) addSeg(pts[i - 1], pts[i])
@@ -3487,6 +4343,17 @@
       const place = (sid, oid) => { const s = M.subnets.get(sid); if (!s) return false; const it = M.items.get(oid); return !!(it && it.subnets.includes(sid)) }
       const inVpc = (vid, oid) => { const it = M.items.get(oid); return !!(M.vpcs.has(vid) && it && it.vpc === vid) }
       if (place(e.source, e.target) || place(e.target, e.source) || inVpc(e.source, e.target) || inVpc(e.target, e.source)) { cnt.placement++; continue }
+      // 서브넷 칸을 그린 화면에서 그 서브넷의 라우트(`flow` 재투영)가 여기까지 왔다 = 라우트 선을 긋지 못했다(대상이 이 VPC 상자 밖 자리 —
+      //   VPC 에 붙지 않은 IGW · 남의 VPC 의 대상). 정보창 관계로만 두면 선이 조용히 사라진다(불변식 ④ · layer-2 판정 A 2026-11-30 —
+      //   부착을 `parent_id` 로만 말한 IGW 의 선이 이렇게 사라졌다) → 「!」 줄에 사유와 함께 · 관계는 정보창에도 그대로 둔다.
+      //   서브넷을 끈 화면(서브넷이 VPC 로 접혔다)은 접힌 것이지 버린 것이 아니다(§17.4) — 단 VPC 안 차선으로만 긋는 대상(IGW·NAT·엔드포인트 ·
+      //   `ROUTE_DRAWN`)이 그 VPC 밖에 섰으면 어느 조합에서도 못 긋는다 → 그것은 끈 화면에서도 같은 줄(조합마다 「!」 가 달라지지 않게)
+      const sv = e.kind === 'flow' && M.subnets.get(e.source)
+      const offV = (id) => { const t = M.items.get(id) || M.hubs.get(id); return !!t && ROUTE_DRAWN.has(t.kind) && t.vpc !== sv.vpc }
+      if (sv && (ka === e.source || (ka === sv.vpc && offV(e.target)))) {
+        bad({ why: NT_T.both('라우트 선을 긋지 못했다 — 대상이 이 서브넷의 VPC 상자 안에 그려지지 않았다(VPC 에 연결되지 않은 게이트웨이 · 다른 VPC 의 대상)') })
+        rel(ka, kb, `«${e.kind}» →`, label(kb), e.kind, '→'); rel(kb, ka, `«${e.kind}» ←`, label(ka), e.kind, '←'); continue
+      }
       cnt.card++
       rel(ka, kb, `«${e.kind}» ${e.source === e.target ? '' : ka === keyOf(e.source) ? '→' : '←'}`, label(kb), e.kind, e.source === e.target ? '' : ka === keyOf(e.source) ? '→' : '←'); rel(kb, ka, `«${e.kind}» ←`, label(ka), e.kind, '←')
     }
@@ -3501,7 +4368,7 @@
     M = model()
     const { out, W, H } = build()
     const { cnt, unwired } = account()
-    SC = { out, W, H, cnt, opt: { ...O } }
+    SC = { out: themeOut(out), out0: out, W, H, cnt, opt: { ...O } }   // out0 = 어두운 화면 값(그린 그대로) · out = 지금 화면 색(§17.44)
     const nXwire = B.lines.filter((l) => M.xg.has(l.a) || M.xg.has(l.b)).length   // 배너 「외부 연결 N」(§17.22)
     const nItems = [...B.boxes.values()].filter((b) => b.kind === 'aws-item' || b.kind === 'aws-hub' || b.kind === 'aws-port').length
     return { nXwire, boxes: B.boxes, unwired, awsWhy: M.why, awsWhyKo: M.whyKo, awsNotes: gaNotes(), canvasW: W, canvasH: H,
@@ -3524,8 +4391,8 @@
     X = ctx
     const S = ctx.S
     ctx.svgEl.classList.add('aws'); ctx.svgEl.classList.remove('aw-sel'); ctx.svgEl.classList.toggle('anim', !!S.anim)
-    ctx.svgEl.innerHTML = defs() + `<g id="vp" transform="translate(${S.tx},${S.ty}) scale(${S.zoom})" font-family="-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Segoe UI',sans-serif">` +
-      `<rect x="0" y="0" width="${SC.W}" height="${SC.H}" fill="${BG}"/>` +
+    ctx.svgEl.innerHTML = retheme(defs()) + `<g id="vp" transform="translate(${S.tx},${S.ty}) scale(${S.zoom})" font-family="-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Segoe UI',sans-serif">` +
+      `<rect x="0" y="0" width="${SC.W}" height="${SC.H}" fill="${tc(BG)}"/>` +
       `<g id="aw-box">${SC.out.box.join('')}</g><g id="aw-ln">${SC.out.ln.join('')}</g><g id="aw-ic">${SC.out.ic.join('')}</g>${obsLayer()}</g>`
     //   층 맨 앞 투명 판 = 그림 크기 고정 — 세모가 움직여도 층의 그릴 범위가 그대로라 브라우저가 층 나누기를 다시 하지 않는다(§17.25 「성능」)
     { const ov = utlEl(); if (ov) ov.innerHTML = UTL ? `<g id="aw-utl-vp" transform="translate(${S.tx},${S.ty}) scale(${S.zoom})"><rect x="0" y="0" width="${SC.W}" height="${SC.H}" fill-opacity="0"/>${UTL}</g>` : '' }
@@ -3563,7 +4430,8 @@
     const o = X && X.obs; if (!o) return ''
     // 🔴 모니터링(선·테·배지)과 사용률(세모·칩)은 **따로 선 두 스위치**다(사용자 결정 2026-10-06 · 대장 127·140).
     //   한쪽만 켜면 다른 쪽은 한 줄도 그리지 않는다 — 사용률만 켠 화면에 초록 선·테가 나오면 고객은 모니터링이 켜진 줄 안다
-    const mon = !!o.on(); const C = o.C; const anim = !!X.S.anim; const out = []
+    //   🆕 비교 칸이 열린 동안의 왼쪽(지금)도 이 층을 그린다(§3j J1 🆕 2026-12-02) — 그 문은 flow.js `draw`(모니터링 켬 · 또는 비교 중 왼쪽) 하나다
+    const mon = !!(o.draw ? o.draw() : o.on()); const C = o.C; const anim = !!X.S.anim; const out = []
     // 사용률(§17.25)을 **먼저** 앉힌다 — 등급 배지가 그 자리를 피해 간다. 사용률 꺼짐 · 행 없음 = 장면 없음(§17.20 그대로)
     const ur = X.util ? X.util.rows() : null
     if (!mon && !(ur && ur.length)) { UTS = null; UTL = ''; return '' }
@@ -3598,14 +4466,14 @@
         s += `<circle class="aw-ring${st === 'live' && anim ? ' aw-live' : ''}" cx="${P2(c.cx)}" cy="${P2(c.cy)}" r="${rr}" fill="none" stroke="${col}" stroke-width="${st === 'down' ? 1.8 : 1.2}" stroke-opacity="${st === 'down' ? 1 : 0.7}"${st === 'down' ? ` stroke-dasharray="${DOWN_DASH}"` : st === 'live' && anim ? ' stroke-dasharray="4 3"' : ''}/>`
         bx = c.cx + rr - 10; by = c.cy + rr - 10
       }
-      if (g) s += `<rect x="${P2(bx)}" y="${P2(by)}" width="14" height="14" rx="3" fill="${C.chip}" stroke="${col}" stroke-opacity="0.9"/><text class="obsg" x="${P2(bx + 7)}" y="${P2(by + 10.5)}" fill="${col}" font-size="10" text-anchor="middle" font-weight="700">${g}</text>`
+      if (g) s += `<rect x="${P2(bx)}" y="${P2(by)}" width="14" height="14" rx="3" fill="${C.chip}" stroke="${col}" stroke-opacity="0.9"/><text class="obsg" x="${P2(bx + 7)}" y="${P2(by + 10.5)}" fill="${st === 'down' ? DK.errGlyph : col}" font-size="10" text-anchor="middle" font-weight="700">${g}</text>`
       out.push(s + '</g>')
     }
     // 🔴 얹을 것이 없으면 층도 만들지 않는다 — 관측 0행·짝 어긋남에서 그림은 켜기 전과 **바이트 동일**이어야 한다(검사 94·96)
     // 사용률 층은 따로 한 층(`aw-ut`) — 모니터링만 보기 · 행 없음이면 없다(검사 140)
     //   세모는 그림 밖 겹친 층(`#awsutl`)에 — 그림 안이면 움직일 때마다 그림 전체를 다시 그린다(§17.25 「성능」 · 검사 145). 층이 없는 문서면 예전처럼 여기에
-    const ov = utlEl(); UTL = U && U.tsvg && ov ? U.tsvg : ''
-    const us = U ? U.svg + (ov ? '' : U.tsvg) : ''
+    const ov = utlEl(); UTL = retheme(U && U.tsvg && ov ? U.tsvg : '')
+    const us = retheme(U ? U.svg + (ov ? '' : U.tsvg) : ''); if (THEME !== 'dark') for (let i = 0; i < out.length; i++) out[i] = retheme(out[i])   // 지금 화면 색(§17.44)
     return (out.some(Boolean) ? `<g id="aw-obs" pointer-events="none">${out.join('')}</g>` : '') + (us ? `<g id="aw-ut" pointer-events="none">${us}</g>` : '')
   }
   // 선 위 등급 배지(§17.20) — 글자는 flow.js `wireBadge`, 자리는 여기서 정한다.
@@ -3680,7 +4548,11 @@
   const UT_WIN = [
     { m: 15, t: NT_T('15분'), g: 0 }, { m: 60, t: NT_T('1시간'), g: 0 }, { m: 1440, t: NT_T('24시간'), g: 0 },
     { m: 10080, t: NT_T('1주'), g: 1 }, { m: 43200, t: NT_T('1달'), g: 1 }, { m: 129600, t: NT_T('3달'), g: 1 }]
-  const UT_UNIT = { 15: NT_T('1분'), 60: NT_T('1분'), 1440: NT_T('1분'), 10080: NT_T('1분'), 43200: NT_T('5분'), 129600: NT_T('1시간') }   // CloudWatch 보관 해상도(ADR 0011 D2)
+  // 단위 글자는 **데이터에서**(§17.25-1 · 관측 1.19.0) — 그 기간 줄들의 `step_seconds`. 🔴 기간 → 단위 고정표를 두지 않는다:
+  //   1주가 규모 때문에 5분이 되는 날 「1분」이라고 거짓말한다(EC2 줄은 늘 5분이다 — 옛 고정표 `UT_UNIT` 은 그것도 「1분」이라 했다)
+  const utStepWord = (s) => (s >= 3600 && s % 3600 === 0 ? NT_T('{0}시간', [s / 3600]) : NT_T('{0}분', [Math.max(1, Math.round(s / 60))]))
+  // 「추세」 묶음(1주 · 1달 · 3달) = 차례로 나눠 다시 계산하는 긴 묶음(ADR 0011 D9) — 「계산」 칸 · 막대의 나이가 서는 기간(메뉴 묶음 `g` 하나가 정한다)
+  const utLongWin = (W) => (UT_WIN.find((x) => x.m === W) || {}).g === 1
   const UT_SPD = [0, 4.4, 10, 25.7, 65]          // px/s · 단 = <1 Mbps · 1–100 Mbps · 100 Mbps–1 Gbps · ≥1 Gbps(2026-10-26 · 옛 = 비율 <10 · 10–50 · 50–80 · ≥80)
   const UT_GAP = 40
   const UT_TRI = [[4.4, 0], [-3.6, -3.7], [-3.6, 3.7]]
@@ -3700,6 +4572,8 @@
     vpc_subnets: NT_T('서브넷'), vpc_network_acls: NT_T('네트워크 ACL'), vpc_route_tables: NT_T('라우팅 테이블'), vpc_interface_endpoints: NT_T('인터페이스 엔드포인트'),
     vpc_active_peerings: NT_T('활성 피어링'), tgw_attachments: NT_T('어태치먼트'), tgw_route_tables: NT_T('라우팅 테이블'), tgw_peering_attachments: NT_T('피어링 어태치먼트'),
     tgw_routes: NT_T('라우트(테이블 합)'), dxgw_virtual_interfaces: NT_T('가상 인터페이스'), dxgw_virtual_private_gateways: NT_T('가상 프라이빗 게이트웨이'), dxgw_transit_gateways: 'Transit Gateway' }
+  // 배지 안의 측정 이름 = 소문자 첫 글자(영어 — 「requests 12」·「connections 3」 과 같은 꼴 · 한글은 그대로) · 약어(IP · IPv4)는 두지 않는다
+  const utLow = (w) => String(w).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())
   const UT_PART = { ingress_ipv4: NT_T('인바운드 IPv4'), ingress_ipv6: NT_T('인바운드 IPv6'), egress_ipv4: NT_T('아웃바운드 IPv4'), egress_ipv6: NT_T('아웃바운드 IPv6'), ingress: NT_T('인바운드'), egress: NT_T('아웃바운드') }
   const UT_SRC = { account_quota: NT_T('계정 한도'), default_quota: NT_T('기본 한도'), fixed: NT_T('고정 한도'), resource_attribute: NT_T('회선 대역폭'), aws_computed: NT_T('AWS 계산') }
   const utSrc = (m) => m.limit_source === 'arithmetic' && m.limit ? NT_T('계산(/{0} − 5)', [Math.round(32 - Math.log2(m.limit + 5))]) : UT_SRC[m.limit_source] || '—'
@@ -3709,7 +4583,8 @@
   const utReason = (r, lead) => {
     if (!r) return ''
     const raw = [r.code, r.api, r.message].filter(Boolean).join(' · ')
-    return (lead ? lead + ' ' : '') + X.popReason(r.code) + (raw ? NT_T('\n원문: ') + raw : '')
+    // 이유 문장은 (코드, API) 로 고른다 — 시간 안전망(`timeout · nettopo:deadline`)은 AWS 응답 시간 초과와 다른 문장이다(§17.25-1 C-3 이유 표)
+    return (lead ? lead + ' ' : '') + X.popReason(r.code, r.api) + (raw ? NT_T('\n원문: ') + raw : '')
   }
   const UT_LIMIT_LEAD = NT_T('계정 한도를 읽지 못해 기본 한도로 계산합니다.')
   const utNum = (x) => { const r = x >= 10 ? Math.round(x) : Math.round(x * 10) / 10; return String(r) }
@@ -3739,7 +4614,7 @@
     const m = v.m
     if (UT_BADGE === 'total' && v.tot != null) return m.measure === 'requests' ? NT_T('요청 {0}건', [utTot(v)]) : m.measure === 'invocations' ? NT_T('호출 {0}회', [utTot(v)]) : utTot(v)
     if (m.measure === 'connections') return NT_T('연결 {0}', [utFmt(v.peak, 'count')])
-    return m.unit === 'percent' ? `${UT_M[m.measure] || m.measure} ${utFmt(v.peak, 'percent')}` : utFmt(v.peak, m.unit)
+    return m.unit === 'percent' ? `${utLow(UT_M[m.measure] || m.measure)} ${utFmt(v.peak, 'percent')}` : utFmt(v.peak, m.unit)
   }
   // 「N일치만」 — 기록이 기간보다 짧은 선(엔진이 덮은 시간을 줄여 실은 것만)
   function utShort (w) {
@@ -3754,17 +4629,47 @@
   //   트래픽이 없었는지 · 새 자원인지 · 지표가 발행되지 않는지 엔진도 모른다 → 0 도 「?」(못 읽음)도 아니다. 정렬·세모 = 모름
   const utNoPts = (w) => w.no_points === true
   const UT_NONE_WHY = NT_T('AWS 가 이 기간에 이 지표 값을 하나도 보내지 않았습니다. 트래픽이 없었거나, 새로 만든 자원이거나, 이 지표가 발행되지 않는 경우입니다.')
+  // ---- 사용량 계산 예산(§17.25-1 · ADR 0006 O14 · 관측 1.19.0) — 계산 중 · 규모 초과 · 시간 부족 · N분 전 · 5분 단위 ----
+  //   문서 단계(`utilization_plan`)와 관측 시각(나이의 기준)은 flow.js 가 짝 맞은 문서에서 준다(`X.util.meta` — 옛 문서·하네스의 옛 주입 = 둘 다 없음).
+  //   🔴 나이 = `run.observed_at − computed_at` — `Date.now()` 로 재지 않는다(같은 문서는 언제 열어도 같은 글자 · 문서가 묵은 정도는 실시간 배너가 말한다)
+  const utMeta = () => (X && X.util && X.util.meta ? X.util.meta() : null) || {}
+  const utObservedMs = () => { const t = Date.parse(utMeta().at || ''); return Number.isFinite(t) ? t : null }
+  const utFailed = () => !!utMeta().plan && utMeta().plan.level === 'failed'
+  const UT_DEADLINE_API = 'nettopo:deadline'
+  const UT_FAIL_REASON = { code: 'api_error', api: 'nettopo:utilization', message: null }
+  const utLate = (r) => !!r && r.code === 'timeout' && r.api === UT_DEADLINE_API
+  const utAge = (w) => { const o = utObservedMs(); const c = Date.parse((w && w.computed_at) || ''); return o == null || !Number.isFinite(c) ? null : Math.max(0, Math.round((o - c) / 1000)) }
+  // 나이 글자 = 1분 미만 「방금」 · 60분 미만 「N분 전」 · 그 위 「N시간 전」(내림)
+  const utAgeWord = (a) => (a < 60 ? NT_T('방금') : a < 3600 ? NT_T('{0}분 전', [Math.floor(a / 60)]) : NT_T('{0}시간 전', [Math.floor(a / 3600)]))
+  const UT_PEND_W = NT_T('계산 중'); const UT_SKIP_W = NT_T('규모 초과'); const UT_LATE_W = NT_T('시간 부족')
+  const UT_SKIP_LIST = NT_T('규모 초과로 이번엔 계산 안 함')   // 사용자 결정 2026-11-30 의 글자 그대로
+  const UT_LATE_LIST = NT_T('시간 부족으로 확인 못 함')
+  const UT_PEND_WHY = NT_T('아직 계산하지 않았습니다. 사용량을 켠 뒤 1주·1달·3달 값은 차례로 채워집니다.')
+  const UT_SKIP_WHY = NT_T('계산할 자원이 많아 이번 주기에는 이 자원의 사용량을 계산하지 않았습니다. 네트워크 길목 자원부터 계산합니다.')
+  const UT_COARSE_WHY = NT_T('규모 때문에 1주를 5분 단위로 계산했습니다(평소 1분). 짧게 몰린 사용량은 덜 보일 수 있습니다.')
+  const UT_LIMIT_PEND_WHY = NT_T('계정 한도를 아직 읽지 않아 기본 한도로 계산했습니다. 계정 한도는 하루에 한 번 차례로 읽습니다.')
+  // 「다시 계산하려 했지만 <이유> 하지 못해」의 이유(§17.25-1 이월 · 다시 계산 못 함 행) — 표 밖 코드 = 「읽지 못해」
+  const UT_STALE_WHY = { access_denied: NT_T('읽기 권한이 없어'), throttled: NT_T('요청량 초과로 AWS 가 거절해'), unsupported_region: NT_T('이 리전에서 서비스를 쓸 수 없어'),
+    api_error: NT_T('AWS 가 오류를 반환해'), timeout: NT_T('AWS 응답 시간이 초과돼'), pagination_truncated: NT_T('목록이 너무 길어'), credentials_unavailable: NT_T('계정에 접근하지 못해') }
+  const utStaleWhy = (r) => (utLate(r) ? NT_T('시간이 모자라') : UT_STALE_WHY[r && r.code] || NT_T('읽지 못해'))
   // 한 측정의 이 기간 값 — st: 'pct'(비율 있음) · 'val'(값만 · 한도 ?) · 'unread'(사용률 ?) · 'none'(값 없음 = 읽었고 · 점이 없다 · 0 이 아니다)
-  //   · 'stop'(멈춤 = 멈췄고 · 읽었고 · 점이 없다)
+  //   · 'stop'(멈춤 = 멈췄고 · 읽었고 · 점이 없다) · 🆕 1.19.0: 'pend'(계산 중) · 'skip'(규모 초과) · 'late'(시간 부족 = 창 `unread` 이고 API `nettopo:deadline`)
+  //   + 계산된 칸의 `age`(초 · 관측 시각 기준) · `coarse`(1주 5분 단위) · `stale`(이월 + 다시 계산 못 함 — 값은 그대로) · `step`(그 칸의 단위)
   function utVal (m, W, id) {
-    const v = { m, st: 'unread', pct: null, peak: null, avg: null, avgPct: null, sum: null, short: '', dir: null, az: null, tot: null, tu: null, cls: 0 }
-    if (m.unread) return v
+    const v = { m, st: 'unread', pct: null, peak: null, avg: null, avgPct: null, sum: null, short: '', dir: null, az: null, tot: null, tu: null, cls: 0, age: null, coarse: false, stale: null, why: null, step: null }
+    // 문서 단계 failed = 사용량 단계가 도구 결함으로 끝나지 못했다 — 반쯤 만든 값을 그리지 않는다(배지 전부 「사용률 ?」 · §17.25-1 U11)
+    if (utFailed()) { v.why = m.unread || UT_FAIL_REASON; return v }
+    if (m.unread) { v.why = m.unread; if (utLate(m.unread)) v.st = 'late'; return v }
     if (m.kind === 'count') {
       const u = m.now ? m.now.used : null; if (u == null) return v
       v.peak = u; v.st = m.limit ? 'pct' : 'val'; if (m.limit) v.pct = u / m.limit * 100
       return v
     }
     const w = (m.windows || []).find((x) => x.minutes === W); if (!w) return v
+    if (w.pending === true) { v.st = 'pend'; return v }
+    if (w.over_budget === true) { v.st = 'skip'; return v }
+    if (w.unread) { v.why = w.unread; v.st = utLate(w.unread) ? 'late' : 'unread'; return v }
+    v.age = utAge(w); v.coarse = w.coarsened === true; v.stale = w.refresh_unread || null; v.step = w.step_seconds || null
     if (utNoPts(w)) { v.st = 'none'; return v }
     if (m.kind === 'events') { if (w.sum == null) return v; v.sum = w.sum; v.st = 'val'; return v }
     if (w.peak == null) { if (utStopped(id)) v.st = 'stop'; return v }
@@ -3774,7 +4679,9 @@
     v.st = 'val'
     return v
   }
-  const UT_RANK = { pct: 0, val: 1, unread: 2, none: 3, stop: 4 }   // 값 없음 = 모름 — 0% 자리(pct)에 서지 않는다(#128)
+  // 값 없음 = 모름 — 0% 자리(pct)에 서지 않는다(#128) · 🆕 1.19.0(§17.25-1 정렬): 값 → 못 읽음(시간 부족 포함) → 규모 초과 → 계산 중 → 값 없음 → 멈춤 —
+  //   기존 셋(못 읽음 < 값 없음 < 멈춤)의 순서는 그대로다
+  const UT_RANK = { pct: 0, val: 1, unread: 2, late: 2, skip: 3, pend: 4, none: 5, stop: 6 }
   // 순서 — 상태 → 합의 단위 묶음(바이트 → 횟수 → 패킷 → 그 밖) → 합 내림차순 → 비율(개수 한도) → 이름 → id(결정론)
   const utRank = (a, b) => (UT_RANK[a.st] - UT_RANK[b.st]) || ((a.cls || 0) - (b.cls || 0)) || ((b.tot ?? -1) - (a.tot ?? -1)) || ((b.pct ?? -1) - (a.pct ?? -1))
   const utCmp = (a, b) => utRank(a, b) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key)
@@ -3834,21 +4741,32 @@
     const conn = ms.find((m) => m.kind === 'rate' && m.measure === 'connections')
     if (!best && conn) best = utVal(conn, W, r.target_id)
     if (!best) return null
-    let text = best.st === 'unread' ? NT_T('사용률 ?') : best.st === 'stop' ? NT_T('멈춤') : best.st === 'none' ? NT_T('값 없음') : utMain(best)
+    // 🆕 1.19.0 상태의 글자(§17.25-1 표) — 계산 중 · 규모 초과 · 시간 부족(「?」 아님 — 「?」는 못 읽음의 글자다)
+    let text = best.st === 'unread' ? NT_T('사용률 ?') : best.st === 'late' ? UT_LATE_W : best.st === 'skip' ? UT_SKIP_W : best.st === 'pend' ? UT_PEND_W
+      : best.st === 'stop' ? NT_T('멈춤') : best.st === 'none' ? NT_T('값 없음') : utMain(best)
+    // 이월 · 다시 계산 못 함 = 값 + 「 · 이전 값」(값은 그대로 — 이번 주기에 다시 계산하려다 못 했다 · §17.25-1 U10)
+    if (best.st === 'val' && best.stale) text += NT_T(' · 이전 값')
     if (best.st === 'val' && best.m.includes === 'tunnel_health_checks') text += NT_T(' · 점검 포함')
     if (best.st !== 'unread' && best.short) text += ` · ${best.short}`
     if (conn && conn !== best.m) { const cv = utVal(conn, W, r.target_id); if (cv.st === 'val') text += NT_T(' · 연결 {0}', [utFmt(cv.peak, 'count')]) }
     for (const e of ms) {
       if (e.kind !== 'events') continue
-      const v = utVal(e, W); const nm = UT_M[e.measure] || e.measure
+      const v = utVal(e, W); const nm = utLow(UT_M[e.measure] || e.measure)
       if (v.st === 'unread') text += ` · ${nm} ?`
+      // 🆕 사건 수만 못 한 상태가 다르면 꼬리로 말한다 — 말하지 않으면 「거부 없음」으로 읽힌다(대표와 같은 상태면 대표 글자가 이미 말한다)
+      else if (v.st === 'late' && best.st !== 'late') text += NT_T(' · {0} 시간 부족', [nm])
+      else if (v.st === 'skip' && best.st !== 'skip') text += NT_T(' · {0} 규모 초과', [nm])
+      else if (v.st === 'pend' && best.st !== 'pend') text += NT_T(' · {0} 계산 중', [nm])
       else if (v.sum > 0) text += ` · ${nm} ${Math.round(v.sum).toLocaleString('en-US')}`
     }
     return { v: best, text }
   }
-  // 줄인 글자 — 자리가 없을 때만(§17.25). 비율 · IP 비율 · 「한도 ?」 · 「?」
+  // 줄인 글자 — 자리가 없을 때만(§17.25). 비율 · IP 비율 · 「한도 ?」 · 「?」 · 🆕 계산 중 · 규모 초과 · 시간 부족(§17.25-1 — 「?」로 줄이지 않는다)
   function utTight (t) {
     if (t.st === 'unread') return '?'
+    if (t.st === 'late') return UT_LATE_W
+    if (t.st === 'skip') return UT_SKIP_W
+    if (t.st === 'pend') return UT_PEND_W
     if (t.st === 'stop') return NT_T('멈춤')
     if (t.st === 'none') return NT_T('값 없음')
     if (t.v.m.measure === 'ip_addresses') return `IP ${utPct(t.pct)}`
@@ -4020,6 +4938,56 @@
     utOpen = ''
     X.util.click()
   }
+  // ---- 사용량 계산 예산의 글자(§17.25-1) — 막대 · 메뉴 머리 · 목록 「계산」 칸 · 줄 title ----
+  // 기간 메뉴 「추세」 묶음 머리 — 고정 「1시간마다 갱신」 폐기. 🔴 「N시간마다」 같은 절대 주기를 쓰지 않는다(주기 길이는 화면이 모르는 값 · 정확한 사실은 줄마다의 나이)
+  //   옛 문서(단계 없음) = 「추세」(단계를 모르면 이유 문구를 쓰지 않는다) · 단계 round_stretched 이상 = 끝에 「 · 규모 때문에 평소의 두 배 간격」
+  const UT_STRETCHED = new Set(['round_stretched', 'over_budget'])
+  function utTrendHead () {
+    const plan = utMeta().plan
+    if (!plan) return NT_T('추세')
+    return NT_T('추세 · 나눠서 다시 계산') + (UT_STRETCHED.has(plan.level) ? NT_T(' · 규모 때문에 평소의 두 배 간격') : '')
+  }
+  // 막대(기간 버튼 뒤) — 긴 기간만: 그 기간 통신량 목록에 계산 중인 줄이 있으면 「· 계산 중 n/N」 · 아니면 「· 최대 N분 전 계산」(가장 오래된 나이) ·
+  //   굵힌 줄이 있으면 앞에 「· 5분 단위」. 나이를 모르면(관측 시각 없음 — 옛 주입) 나이 글자는 없다
+  function utBarAge (R, W) {
+    if (!utLongWin(W) || !R.rate.length) return ''
+    const parts = []
+    if (R.rate.some((r) => r.coarse)) parts.push(NT_T('5분 단위'))
+    const nP = R.rate.filter((r) => r.st === 'pend').length
+    if (nP) parts.push(NT_T('계산 중 {0}/{1}', [nP, R.rate.length]))
+    else {
+      const ages = R.rate.map((r) => r.age).filter((a) => a != null)
+      if (ages.length) { const a = Math.max(...ages); parts.push(a < 60 ? NT_T('방금 계산') : NT_T('최대 {0} 계산', [utAgeWord(a)])) }
+    }
+    return parts.length ? `<span class="ut-age" data-ut-age="1">${esc(parts.map((p) => '· ' + p).join(' '))}</span>` : ''
+  }
+  // 목록 「계산」 칸(긴 기간만) — 계산된 칸 = 나이(+ 「 · 5분 단위」 · 「 · 다시 계산 못 함」) · 값 없는 갈래 = 그 상태의 글자 · 못 읽음 = 「?」
+  function utCalcCell (r) {
+    if (r.st === 'pend') return UT_PEND_W
+    if (r.st === 'skip') return UT_SKIP_LIST
+    if (r.st === 'late') return UT_LATE_LIST
+    if (r.st === 'unread') return '?'
+    if (r.age == null) return '—'
+    return utAgeWord(r.age) + (r.coarse ? NT_T(' · 5분 단위') : '') + (r.stale ? NT_T(' · 다시 계산 못 함') : '')
+  }
+  // 줄 title — 첫 줄 = 고객 말 · 둘째 줄 = 원문(이유) · 이월한 칸은 그 뒤에 두 시각(보는 사람의 시간대 · §17.43). 이번 주기에 계산한 칸(굵힘 아님) = title 없음(옛 화면 그대로)
+  function utRowWhy (r, long) {
+    if (r.why && (r.st === 'unread' || r.st === 'late')) return utReason(r.why)
+    if (r.st === 'pend') return UT_PEND_WHY
+    if (r.st === 'skip') return UT_SKIP_WHY
+    if (r.st === 'none') return UT_NONE_WHY
+    if (r.st !== 'val') return ''
+    if (!long || r.age == null) return r.coarse ? UT_COARSE_WHY : ''
+    const head = []
+    if (r.stale) head.push(NT_T('이번 주기에 이 값을 다시 계산하려 했지만 {0} 하지 못해, {1}에 계산한 값을 보여 줍니다.', [utStaleWhy(r.stale), utAgeWord(r.age)]))
+    else if (r.age >= 60) head.push(NT_T('{0}에 계산한 값입니다. 1주·1달·3달은 차례로 나눠 다시 계산합니다.', [utAgeWord(r.age)]))
+    if (r.coarse) head.push(UT_COARSE_WHY)
+    if (!head.length) return ''
+    const raw = r.stale ? [r.stale.code, r.stale.api, r.stale.message].filter(Boolean).join(' · ') : ''
+    const w = (r.m.windows || []).find((x) => x.minutes === X.S.utWin)
+    const at = r.age >= 60 && w && w.computed_at ? '\n' + NT_T('계산 {0} · 관측 {1}', [atHm(w.computed_at, true) || w.computed_at, atHm(utMeta().at, true) || utMeta().at]) : ''
+    return head.join(' ') + (raw ? NT_T('\n원문: ') + raw : '') + at
+  }
   function utBarRender () {
     const el = utBar(); if (!el || !X) return
     const S = X.S; const rows = X.util ? X.util.rows() : null
@@ -4030,13 +4998,14 @@
     const W = S.utWin; const R = utRows(rows, W)
     const win = UT_WIN.find((x) => x.m === W) || UT_WIN[0]
     let h = NT_T('<button type="button" class="ut-b{0}" data-ut="win">최근 {1} ▾</button>', [utOpen === 'win' ? ' on' : '', win.t]) +
+      utBarAge(R, W) +
       NT_T('<button type="button" class="ut-b{0}" data-ut="list">사용률 목록 ▾ <b>{1}</b></button>', [utOpen === 'list' ? ' on' : '', R.rate.length + R.count.length])
     const pk = S.utPick ? [...R.rate, ...R.count].find((r) => r.key === S.utPick) : null
     if (pk) h += NT_T('<span class="ut-chip">선택: {0} <button type="button" data-ut="unpick" title="고르기 풀기">✕</button></span>', [esc(pk.name)])
     if (utOpen === 'win') {
       h += `<div id="aws-utm" class="ut-pop"><div class="ut-h">${UT_BADGE === 'total' ? NT_T('기간 동안의 사용량 합 기준') : NT_T('기간 중 가장 바빴던 때 기준')}</div>`
       for (const g of [0, 1]) {
-        h += `<div class="ut-g">${g ? NT_T('추세 · 1시간마다 갱신') : NT_T('지금 상태')}</div>`
+        h += `<div class="ut-g">${g ? utTrendHead() : NT_T('지금 상태')}</div>`
         for (const x of UT_WIN.filter((q) => q.g === g)) h += NT_T('<button type="button" class="ut-w{0}" data-ut="w" data-m="{1}"><span class="ut-ck">{2}</span>최근 {3}</button>', [x.m === W ? ' on' : '', x.m, x.m === W ? '✓' : '', x.t])
       }
       h += '</div>'
@@ -4048,24 +5017,38 @@
       const cell = (r, p, s) => r.st === 'unread' ? '?' : r.st === 'stop' ? NT_T('멈춤') : r.st === 'none' ? NT_T('값 없음') : r.st === 'val' ? (s === 'pct' ? NT_T('한도 ?') : '') : `${bar(p)}${utPct(p)}`
       if (utTab === 'rate') {
         // 🔁 사용량(§17.25 개정 2026-10-26) — 칸 = 대상 · 종류 · 사용량(기간 합) · 가장 바빴던 <단위> · 평균. 「값 / 한도」·「한도 출처」 칸은 개수 한도 칸에만
-        h += NT_T('<div class="ut-h">사용량 많은 순 · 최근 {0} · 줄을 누르면 그 선이 굵어집니다</div><table><thead><tr><th>대상</th><th>종류</th><th>사용량</th><th>가장 바빴던 {1}</th><th>평균</th></tr></thead><tbody>', [win.t, UT_UNIT[W]])
+        // 🆕 1.19.0(§17.25-1): 머리의 <단위> = 그 기간 줄들의 `step_seconds`(하나면 그 단위 · 섞였으면 「단위」 + 다른 단위 줄의 꼬리) · 긴 기간 = 「계산」 칸(나이 · 상태)
+        const steps = [...new Set(R.rate.map((r) => r.step).filter((s) => s))].sort((a, b) => a - b)
+        const unit = steps.length === 1 ? utStepWord(steps[0]) : NT_T('단위')
+        const long = utLongWin(W)
+        let head = NT_T('<div class="ut-h">사용량 많은 순 · 최근 {0} · 줄을 누르면 그 선이 굵어집니다</div><table><thead><tr><th>대상</th><th>종류</th><th>사용량</th><th>가장 바빴던 {1}</th><th>평균</th></tr></thead><tbody>', [win.t, unit])
+        if (long) head = head.replace('</tr></thead>', `<th>${NT_T('계산')}</th></tr></thead>`)
+        h += head
         for (const r of R.rate) {
           const m = r.m; const sh = r.short ? ` <span class="ut-sh">${r.short}</span>` : ''
-          const gone = r.st === 'stop' ? NT_T('멈춤') : r.st === 'none' ? NT_T('값 없음') : '?'
+          const gone = r.st === 'stop' ? NT_T('멈춤') : r.st === 'none' ? NT_T('값 없음') : r.st === 'pend' ? UT_PEND_W : r.st === 'skip' ? UT_SKIP_LIST : r.st === 'late' ? UT_LATE_LIST : '?'
           const use = r.st === 'val' ? esc(utMain(r)) + sh : gone
-          const pk = r.st === 'val' ? utFmt(r.peak, m.unit) : r.st === 'unread' ? '?' : '—'
+          // 섞인 기간 = 머리가 「가장 바빴던 단위」 — 가장 잘게 잰 단위와 다른 줄은 제 단위를 꼬리로 말한다(EC2 · 굵힌 1주)
+          const tail = steps.length > 1 && r.step && r.step !== steps[0] ? ` <span class="ut-sh">${NT_T('({0} 단위)', [utStepWord(r.step)])}</span>` : ''
+          const pk = r.st === 'val' ? utFmt(r.peak, m.unit) + tail : r.st === 'unread' ? '?' : '—'
           const avg = r.st === 'val' ? (r.avg == null ? '—' : utFmt(r.avg, m.unit)) : r.st === 'unread' ? '?' : '—'
           const nm = r.name + (r.az ? ` · ${r.az}` : '') + (m.includes === 'tunnel_health_checks' ? NT_T(' (점검 바이트 포함)') : '')
-          h += `<tr class="ut-r${S.utPick === r.key ? ' on' : ''}" data-ut="row" data-r="${esc(r.key)}" data-st="${r.st}"${m.unread ? ` title="${esc(utReason(m.unread))}"` : r.st === 'none' ? ` title="${esc(UT_NONE_WHY)}"` : ''}><td title="${esc(r.aid)}">${esc(nm)}</td><td>${esc(((TYPE_LBL(r.type)) + ' ' + (UT_M[m.measure] || m.measure)).trim())}</td>` +
-            `<td>${use}</td><td>${pk}</td><td>${avg}</td></tr>`
+          const why = utRowWhy(r, long)
+          h += `<tr class="ut-r${S.utPick === r.key ? ' on' : ''}" data-ut="row" data-r="${esc(r.key)}" data-st="${r.st}"${why ? ` title="${esc(why)}"` : ''}><td title="${esc(r.aid)}">${esc(nm)}</td><td>${esc(((TYPE_LBL(r.type)) + ' ' + (UT_M[m.measure] || m.measure)).trim())}</td>` +
+            `<td>${use}</td><td>${pk}</td><td>${avg}</td>${long ? `<td class="ut-age">${esc(utCalcCell(r))}</td>` : ''}</tr>`
         }
       } else {
         h += NT_T('<div class="ut-h">한도에 가까운 순 · 지금 개수(기간과 무관)</div><table><thead><tr><th>대상</th><th>무엇을 세나</th><th>사용률</th><th>지금 / 한도</th><th>한도 출처</th></tr></thead><tbody>')
         for (const r of R.count) {
           const m = r.m; const what = (UT_M[m.measure] || m.measure) + (m.part ? ` · ${UT_PART[m.part] || m.part}` : '')
           const val = r.st === 'unread' ? '?' : r.st === 'pct' ? `${utFmt(r.peak, 'count')} / ${utFmt(m.limit, 'count')}` : utFmt(r.peak, 'count')
-          h += `<tr class="ut-r${S.utPick === r.key ? ' on' : ''}" data-ut="row" data-r="${esc(r.key)}" data-st="${r.st}"${m.unread ? ` title="${esc(utReason(m.unread))}"` : ''}><td title="${esc(r.aid)}">${esc(r.name)}</td><td>${esc(what)}</td>` +
-            `<td>${cell(r, r.pct, 'pct')}</td><td>${val}</td><td${m.limit_reason ? ` title="${esc(utReason(m.limit_reason, UT_LIMIT_LEAD))}"` : ''}>${esc(utSrc(m))}</td></tr>`
+          // 🆕 1.19.0(§17.25-1 U6): 계정 한도 확인 중 = 「기본 한도 · 확인 중」 · 읽은 한도 = title 끝에 「한도를 읽은 시각」(보는 사람의 시간대 · §17.43 — 한도를 늘렸는데 왜 옛 한도인가를 그 자리에서)
+          const pend = m.limit_pending === true && !utFailed()
+          const src = pend ? NT_T('기본 한도 · 확인 중') : utSrc(m)
+          const read = m.limit_read_at && !pend ? NT_T('한도를 읽은 시각 {0}(하루에 한 번 차례로 읽습니다)', [atHm(m.limit_read_at, true) || m.limit_read_at]) : ''
+          const srcWhy = pend ? UT_LIMIT_PEND_WHY : [m.limit_reason ? utReason(m.limit_reason, UT_LIMIT_LEAD) : '', read].filter(Boolean).join('\n')
+          h += `<tr class="ut-r${S.utPick === r.key ? ' on' : ''}" data-ut="row" data-r="${esc(r.key)}" data-st="${r.st}"${r.st === 'unread' && r.why ? ` title="${esc(utReason(r.why))}"` : ''}><td title="${esc(r.aid)}">${esc(r.name)}</td><td>${esc(what)}</td>` +
+            `<td>${cell(r, r.pct, 'pct')}</td><td>${val}</td><td${srcWhy ? ` title="${esc(srcWhy)}"` : ''}>${esc(src)}</td></tr>`
         }
       }
       h += '</tbody></table></div>'
@@ -4121,16 +5104,17 @@
   const MARK_SEL = { 'aws-item': 'aw-ic', 'aws-hub': 'aw-ic', 'aws-port': 'aw-pt', 'aws-subnet': 'aw-sn' }
   function markAt (id) {
     if (!B) return null
-    const at = (k, inside) => {
+    //   `self` = 그 id 를 **제 자리로** 그린 칸·상자(묶음 `×N` 이면 그 묶음)다 — 서브넷 → VPC · 숨김 → 대표로 올라가 찾은 자리는 대표 자리(§3j J3 「가운데」 · 2026-12-02)
+    const at = (k, inside, self) => {
       const b = B.boxes.get(k); if (!b) return null
       const q = CSS.escape(k)
       const sel = MARK_SEL[b.kind] ? `.${MARK_SEL[b.kind]}[data-k="${q}"]` : b.kind === 'aws-vpc' ? `.aw-vpc[data-v="${q}"]` : `[data-f="${q}"]`
-      return { key: k, sel, x: b.x, y: b.y, w: b.w, h: b.h, inside }
+      return { key: k, sel, x: b.x, y: b.y, w: b.w, h: b.h, inside, self }
     }
     let cur = id; let inside = false
     for (let g = 0; cur && g < 6; g++) {
-      if (B.cellOf.has(cur)) { const k = B.cellOf.get(cur); return at(k, inside || (B.cellIds.get(k) || []).length > 1) }
-      if (cur !== 'aws:rep' && B.boxes.has(cur)) return at(cur, inside)
+      if (B.cellOf.has(cur)) { const k = B.cellOf.get(cur); return at(k, inside || (B.cellIds.get(k) || []).length > 1, g === 0) }
+      if (cur !== 'aws:rep' && B.boxes.has(cur)) return at(cur, inside, g === 0)
       if (M.subnets.has(cur)) { cur = M.subnets.get(cur).vpc; inside = true; continue }
       const h = M.hidden.get(cur); if (!h || h === 'aws:rep') return null
       cur = h; inside = true
@@ -4194,6 +5178,17 @@
     }
     NMATCH = n
     return n
+  }
+  // 상태 층만 다시 짓는다(§3j J1 🆕 2026-12-02 · 검사 213) — 비교 칸이 열리고 닫힐 때 왼쪽(지금)의 `#aw-obs` 만 바꾼다. 틀·선·아이콘 세 층 · 사용률 층 ·
+  //   고른 것 · 열린 정보창은 그대로다(다시 그리면(`render`) 정보창이 닫히고 고른 길이 풀린다). 돌려준 값 = 층이 섰나(하네스용)
+  function obsRedraw () {
+    if (!X || !B) return null
+    const vp = X.svgEl.querySelector('#vp'); const ic = vp && vp.querySelector(':scope > #aw-ic'); if (!ic) return null
+    const old = vp.querySelector(':scope > #aw-obs'); if (old) old.remove()
+    const tmp = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+    tmp.innerHTML = obsLayer()
+    const g = tmp.querySelector(':scope > #aw-obs'); if (g) ic.after(g)
+    return !!g
   }
   // 비교 칸 「생김」 시각의 흐림(§3j J4 개정 · 사용자 결정 2026-10-14 QA B P8) — 남길 자리(상자 키)·선(선 키)만 제 밝기,
   //   나머지 아이콘·포트·선·상태 층은 흐린다. 틀(계정·리전·VPC·AZ·서브넷)은 남긴 자리를 품거나 그 자신이 남길 자리면 제 밝기(검색 흐림과 같은 규칙).
@@ -4337,7 +5332,8 @@
     const c = card(); if (!c) return
     const OPV = X.S.awsOp || 0; const a = 1 - OPV / 100
     const body = c.querySelector('.aw-body'); if (body) body.style.opacity = a
-    c.style.background = `rgba(22,27,34,${a})`; c.style.borderColor = `rgba(72,79,88,${a})`; c.style.boxShadow = a > 0 ? `0 10px 30px rgba(0,0,0,${0.5 * a})` : 'none'
+    const K = CARD_RGB[THEME] || CARD_RGB.dark   // 정보창 면·테·그림자 = 그 화면 색(§17.44 · 어두운 화면 = 옛 값 그대로)
+    c.style.background = `rgba(${K[0]},${a})`; c.style.borderColor = `rgba(${K[1]},${a})`; c.style.boxShadow = a > 0 ? `0 10px 30px rgba(${K[2]},${K[3] * a})` : 'none'
     // 90% 이상이면 카드 위를 눌러도 뒤 그림이 눌린다(투명도 줄은 그대로 잡힌다)
     c.style.pointerEvents = OPV >= 90 ? 'none' : 'auto'
     const op = c.querySelector('.aw-op'); if (op) { op.style.pointerEvents = 'auto'; op.querySelector('b').textContent = OPV + '%' }
@@ -4453,6 +5449,22 @@
     })
     return w
   }
+  // 펼치는 줄(VPC 「보안 그룹」 칸 · §17.11 「VPC 보안 그룹 줄」 · 사용자 승인 2026-12-02) — 누르면 줄 **바로 아래**에 그 묶음(`x` = `ruleGroup` —
+  //   자원 정보창 「보안 그룹」 칸과 같은 세부 정보 줄 + 같은 탭 표 `tabsEl`)이 펼쳐지고 다시 누르면 접힌다. 몸통은 처음 펼칠 때 짓는다(보안 그룹 수백 개 VPC)
+  function xRow (e, x, box) {
+    const w = document.createElement('div'); w.className = 'aw-xb'; w.hidden = true
+    e.classList.add('aw-xr'); e.tabIndex = 0; e.setAttribute('role', 'button'); e.setAttribute('aria-expanded', 'false'); e.dataset.x = x.h || ''
+    const run = (ev) => {
+      ev.stopPropagation()
+      if (!w.childElementCount) {
+        if (x.dl && x.dl.length) { const d = document.createElement('div'); d.className = 'aw-gd'; d.textContent = x.dl.map(([k, v]) => `${shown(k)} ${shown(v)}`).join(' · '); w.appendChild(d) }
+        if (x.tabs) w.appendChild(tabsEl(x.tabs))
+      }
+      w.hidden = !w.hidden; e.setAttribute('aria-expanded', w.hidden ? 'false' : 'true')
+    }
+    e.onclick = run; e.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); run(ev) } }
+    box.appendChild(w)
+  }
   // 칸 하나(접는 단추 + 몸통). 단추 글자 = 콘솔 탭 꼴 「<이름> (N)」(§17.11 「콘솔 표현 원칙」 — 옛 「N개」)
   function secEl (s) {
     const b = document.createElement('div'); b.className = 'aw-rtb'
@@ -4473,12 +5485,14 @@
       else if (g.tbl) box.appendChild(tblEl(g.tbl))
       for (const r of g.rows || []) {
         const e = document.createElement('div'); const tk = r.tk || []
-        e.className = 'aw-r' + (r.t !== undefined ? ' aw-t' : '') + (r.cls ? ' aw-' + r.cls : '') + (tk.length ? '' : ' aw-nk')
+        e.className = 'aw-r' + (r.t !== undefined ? ' aw-t' : '') + (r.cls ? ' aw-' + r.cls : '') + (tk.length || r.x ? '' : ' aw-nk')
         if (r.t !== undefined) { const sp = document.createElement('span'); sp.textContent = shown(r.t); e.append(sp) } else {
-          const a = document.createElement('span'); idText(a, r.a ?? '', r.raw); const c = document.createElement('span'); idText(c, r.b ?? '', r.raw); e.append(a, c)
+          const a = document.createElement('span'); idText(a, r.a ?? '', r.raw); if (r.nm) a.title = r.raw ? String(r.a ?? '') : shown(r.a ?? '')
+          const c = document.createElement('span'); idText(c, r.b ?? '', r.raw); e.append(a, c)
         }
         bindTk(e, tk)
         box.appendChild(e)
+        if (r.x) xRow(e, r.x, box)
       }
     }
     return [b, box]
@@ -4658,9 +5672,9 @@
       { ic: [box('fill="none" stroke="#8b949e" stroke-width="1.4"')], t: NT_T('계정') },
       { ic: [box('fill="none" stroke="#6e7681" stroke-width="1.2" stroke-dasharray="6 4"')], t: NT_T('리전 · 전역') },
       { ic: [box(`fill="#10151c" stroke="${COL.vpc}" stroke-width="1.4"`, TILE.vpc(4, 3, COL.vpc).replace(/width="22" height="22"/, 'width="16" height="16"'))], t: 'VPC' },
-      { ic: [box('fill="none" stroke="#484f58" stroke-width="1.1" stroke-dasharray="5 4"')], t: NT_T('가용 영역(AZ)') },
+      { ic: [box(`fill="none" stroke="${DK.az}" stroke-width="1.1" stroke-dasharray="5 4"`)], t: NT_T('가용 영역(AZ)') },
       { ic: [box(`fill="${SNF.pub}" stroke="${COL.pub}"`, TILE.globe(3, 2.5))], t: NT_T('퍼블릭 서브넷 (지구본)') },
-      { ic: [box(`fill="${SNF.priv}" stroke="${COL.priv}"`, TILE.lock(3, 2.5))], t: NT_T('프라이빗 서브넷 (자물쇠)') },
+      { ic: [box(`fill="${SNF.priv}" stroke="${DK.privEdge}"`, TILE.lock(3, 2.5))], t: NT_T('프라이빗 서브넷 (자물쇠)') },
       { h: NT_T('서비스 (같은 서비스는 같은 색 · 계정과 무관)') },
       ...LEGK.map(([k, n]) => (k === 'lb' ? { kind: 'lb', ic: lbTypes.map((t) => mini('lb', t)), t: NT_T('{0} (로드 밸런서)', [lbTypes.join(' · ')]) } : { kind: k, ic: [mini(k)], t: n })),
       ...([...M.ports.values()].some((p) => !p.vgw && !p.cwan && !p.lsn) ? [{ ic: [`<svg width="24" height="24" viewBox="-12 -12 24 24">${portSvg(0, 0)}</svg>`], t: NT_T('VPC 테두리의 작은 원 = TGW 연결 지점') }] : []),
@@ -4687,7 +5701,7 @@
   }
   function legend () {
     const el = document.getElementById('awsleg'); if (!el) return
-    el.innerHTML = legendRows().map((r) => (r.h ? `<h4>${esc(r.h)}</h4>` : `<div class="aw-lg"${r.kind ? ` data-kind="${r.kind}"` : ''}>${r.ic.join('')}<span>${esc(r.t)}</span></div>`)).join('')
+    el.innerHTML = retheme(legendRows().map((r) => (r.h ? `<h4>${esc(r.h)}</h4>` : `<div class="aw-lg"${r.kind ? ` data-kind="${r.kind}"` : ''}>${r.ic.join('')}<span>${esc(r.t)}</span></div>`)).join(''))
   }
   // 내보낸 그림 안의 범례(§17.18-2) — 화면의 범례는 SVG 밖 HTML 이라 그대로는 파일에 안 실린다. 같은 줄을 SVG 로 다시 그린다
   function legendSvg () {
@@ -4705,7 +5719,7 @@
       y += RH
     }
     const h = y + PAD
-    return { w: W, h, svg: `<g id="aw-exleg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"><rect x="0.5" y="0.5" width="${W - 1}" height="${h - 1}" rx="4" fill="#0d1117" stroke="#30363d"/>${out.join('')}</g>` }
+    return { w: W, h, svg: retheme(`<g id="aw-exleg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"><rect x="0.5" y="0.5" width="${W - 1}" height="${h - 1}" rx="4" fill="#0d1117" stroke="#30363d"/>${out.join('')}</g>`) }
   }
   function wire () {
     if (wired || !X) return
@@ -4735,6 +5749,50 @@
       for (const x of ['aws-legb', 'aws-info']) { const n = document.getElementById(x); if (n) n.classList.remove('on') }
     })
   }
+  // ======================================================================== 화면 색(§17.44 · 사용자 요청 2026-12-02)
+  // 그림은 **늘 어두운 화면 값으로 짓는다**(위의 COL · BG · 무채색 글자). 밝은 화면이면 DOM·파일로 나가는 자리에서 이 표 하나로
+  //   색 속성(fill · stroke)만 바꾼다 — 그리는 코드가 두 벌이 되지 않고, 어두운 화면은 바꾸는 단계가 없어 이 절 이전과 바이트가 같다.
+  //   나가는 자리 = 장면(`SC.out` — 배치마다 한 번) · 표식 정의 · 바탕 판 · 상태·사용률 층 · 겹친 세모 층 · 범례(화면·내보내기) · 정보창 면.
+  //   🔴 키 = 그림에 쓰는 어두운 값 전부(소문자) · 값 = 정본 §17.44 「색 표」. 표에 없는 색을 그림에 새로 쓰면 밝은 화면에 어두운 색이
+  //      그대로 남는다(검사 204 가 잡는다) — 새 색은 정본 표와 이 표에 같이 적는다.
+  //   🔴 값 쪽에 키를 쓰지 마라 — 두 번 지나도 같아야 한다(밝은 값이 다시 바뀌면 층마다 다른 색이 된다).
+  const PAL_LIGHT = Object.freeze({
+    // 바탕 · 면(바탕 · 글자 뒤 테두리 · 아이콘 뒤 원 · 칩 = 흰색 / VPC 면 / 띠·타일 / 상태 배지 면)
+    '#0a0d12': '#ffffff', '#0d1117': '#ffffff', '#10151c': '#f9fafb', '#30363d': '#eaeef2', '#24303f': '#f6f8fa',
+    // 무채색 틀 · 선 · 글자(어두운 화면의 밝기 순서 그대로 · 흰 바탕에서는 짙은 쪽이 「더 밝게 보이던」 쪽)
+    '#5e656f': '#818b98', '#6e7681': '#656d76', '#7a828d': '#656d76', '#7d8590': '#5e6671', '#8b949e': '#57606a', '#9aa4b0': '#424a53', '#9fb0c0': '#59636e',
+    '#c9d1d9': '#1f2328', '#e6edf3': '#1f2328', '#d29922': '#7d4e00', '#fff': '#fff', '#ffffff': '#ffffff',
+    // 그림에 그리는 상태색 둘(흐름 초록 · 멈춘 선·이상 빨강) · 사용률 세모
+    '#2fe08a': '#1a7f37', '#ff3b30': '#cf222e', '#ff6957': '#cf222e', '#ff9f1c': '#be7303',
+    // 서비스 색(§17.7) — 같은 OKLCH 색상각 · VPC 면 대비 4.0~6.0 · VPC·서브넷은 아이콘보다 옅게(§17.9 순서)
+    '#8c4fff': '#925ffe', '#5d7189': '#7488a1', '#4b5d74': '#7b8ea7', '#576a81': '#7b8ea7',
+    '#ff9900': '#b06a06', '#ffd43b': '#917502', '#b8e04a': '#617b04', '#26c6a6': '#037662', '#3fd8e8': '#077984', '#4d8dff': '#1e5cc9',
+    '#d9b45a': '#836405', '#e64fd8': '#b308a8', '#ff5c9d': '#c1196a', '#a98bff': '#7b5aca', '#f5a97f': '#a05b33', '#9fb4cc': '#586b81',
+    '#ffaaee': '#a35595', '#8a8aff': '#5851c1', '#d277ff': '#973ac0', '#5fc8ff': '#0374a1', '#d0d7de': '#4c535c', '#ff7f50': '#b73f01',
+    '#6bb5ff': '#1f6cb1', '#c2a383': '#7c5f41', '#7ddc6b': '#207f02', '#c9b79c': '#7d6d54', '#d07bb0': '#98487c', '#a090d0': '#6b5a96',
+    '#d0e090': '#6e7a2c', '#b8ffe2': '#44886f', '#e07b80': '#a4464d', '#889828': '#5b6703',
+    // 서브넷 면(§17.9) — 밝은 화면 톤 · 흰 바탕에서 같은 투명도면 짙어 보여 조금 내렸다(프라이빗 테두리가 이 면 위에서 3 : 1 을 지킨다)
+    'rgba(93,113,137,.10)': 'rgba(116,136,161,.07)', 'rgba(75,93,116,.08)': 'rgba(123,142,167,.05)'
+  })
+  // 정보창 면 · 테 · 그림자(투명도 줄이 칠한다 · `setOp`) — 어두운 화면 = 옛 값 그대로
+  const CARD_RGB = { dark: ['22,27,34', '72,79,88', '0,0,0', 0.5], light: ['255,255,255', '208,215,222', '31,35,40', 0.18] }
+  let THEME = (globalThis.NT_THEME && globalThis.NT_THEME.get()) === 'light' ? 'light' : 'dark'
+  const tc = (c) => (THEME === 'light' && typeof c === 'string' ? PAL_LIGHT[c.toLowerCase()] || c : c)
+  const COLOR_ATTR = /\b(fill|stroke)="([^"]*)"/g
+  function retheme (s) {
+    if (THEME === 'dark' || !s) return s
+    return s.replace(COLOR_ATTR, (m, a, v) => { const w = PAL_LIGHT[v.toLowerCase()]; return w ? `${a}="${w}"` : m })
+  }
+  const themeOut = (o) => (THEME === 'dark' ? o : { box: o.box.map(retheme), ln: o.ln.map(retheme), ic: o.ic.map(retheme) })
+  // 바꾸면 배치는 그대로 두고 장면만 다시 칠한다 — 부르는 쪽(flow.js `applyTheme`)이 다시 그린다
+  function setTheme (t) {
+    t = t === 'light' ? 'light' : 'dark'
+    if (t === THEME) return false
+    THEME = t
+    if (SC) SC.out = themeOut(SC.out0)
+    return true
+  }
+
   // ======================================================================== 하네스용 읽기
   function dump () {
     if (!SC || !B) return null
@@ -4743,7 +5801,7 @@
       frames: B.frames.map((f) => ({ ...f })),
       cells: [...B.boxes.values()].filter((b) => /aws-(item|hub|port)/.test(b.kind)).map((b) => ({ key: b.id, kind: b.kind, type: b.node.type, x: b.x, y: b.y, w: b.w, h: b.h,
         parent: b.parentBox, cellKind: B.cellKind.get(b.id) || (M.hubs.get(b.id) || M.globs.get(b.id) || {}).kind || (b.kind === 'aws-port' ? 'port' : ''),
-        members: B.cellIds.get(b.id) || [b.id], col: B.col.get(b.id) || null, border: !!b.border, rect: B.rect.get(b.id) || null, acct: (M.items.get(b.id) || M.hubs.get(b.id) || M.globs.get(b.id) || B.inet.get(b.id) || B.agg.get(b.id) || {}).acct,
+        members: B.cellIds.get(b.id) || [b.id], col: tc(B.col.get(b.id) || null), border: !!b.border, rect: B.rect.get(b.id) || null, acct: (M.items.get(b.id) || M.hubs.get(b.id) || M.globs.get(b.id) || B.inet.get(b.id) || B.agg.get(b.id) || {}).acct,
         ...(B.inet.has(b.id) ? { synth: true } : {}), ...(M.pp.has(b.id) ? { pcx: M.pp.get(b.id).pcx } : {}) })),
       lines: B.lines.map((l) => ({ k: l.k, a: l.a, b: l.b, kind: l.kind, pts: l.pts.map((p) => p.slice()), sub: l.sub || null, to: l.sub ? [l.tid, ...(l.extra || [])].filter(Boolean) : [], pcx: l.pcx || null, att: l.att || null,
         ...(l.lbe ? { lbe: l.lbe.slice(), chip: l.chip ? { ...l.chip } : null } : {}) })),
@@ -4768,6 +5826,8 @@
 
   const keys = () => (B ? [...B.det.keys()] : [])   // 하네스용: 정보창이 열리는 열쇠 전부
   // `stateKo` = 정보창 「상태」 줄의 표(STATE_KO) — 「!」 상자 「모니터링 이상」 절의 상태 칸이 같은 말을 쓴다(§17.26 C-8)
-  globalThis.NT_AWS = { targetsWord, stateKo, layout, render, applyDim, keepOnly, fit, place, closeAll, open, keys, det: secsOf, dump, setOpt, legendSvg, obsLines, markAt, markLines, markSeat, COL, SVC,
-    utEsc, utList, utPick: (k) => utPickSet(k), UT: { WIN: UT_WIN, SPD: UT_SPD, GAP: UT_GAP } }
+  globalThis.NT_AWS = { targetsWord, stateKo, layout, render, applyDim, keepOnly, obsRedraw, fit, place, closeAll, open, keys, det: secsOf, dump, setOpt, legendSvg, obsLines, markAt, markLines, markSeat, COL, SVC,
+    utEsc, utList, utPick: (k) => utPickSet(k), UT: { WIN: UT_WIN, SPD: UT_SPD, GAP: UT_GAP },
+    // 화면 색(§17.44) — `tc` = 어두운 값 하나를 지금 화면 색으로(flow.js 의 내보내기 바탕 판 · 비교 칸 표시) · `openKey` = 다시 그린 뒤 되여는 정보창
+    theme: () => THEME, setTheme, tc, openKey: () => cardKey || openV || null }
 })()

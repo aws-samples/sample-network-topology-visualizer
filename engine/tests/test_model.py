@@ -81,7 +81,7 @@ def test_every_collected_edge_id_round_trips():
             edge["source"],
             edge["target"],
         ), edge["id"]
-        # 노드 id 에 `|` 가 없는 것이 파싱 유일성의 근거다(`collect.py:258`).
+        # 노드 id 에 `|` 가 없는 것이 파싱 유일성의 근거다(`collect.py:640-641`).
         assert "|" not in edge["source"] and "|" not in edge["target"]
 
 

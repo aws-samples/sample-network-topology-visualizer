@@ -1,7 +1,36 @@
-"""Collect EIP allocations and retain data needed to resolve owners.
+"""Collect EIP allocations and retain data needed to resolve owners
+(contract seam 2, schema 2.10.0, ADR 0002 section 12-2, user decision
+2026-10-20).
 
-Resolve instance associations directly. Resolve other owners using ENI
-details in temporary data. Exclude raw ENI responses from topology.
+"Who owns this public IP" is answered by a row in the details panel of
+the owner, not by a line (`docs/canvas-principles.md` section 17.34).
+One node is one allocation (native ID = `AllocationId`). The parent is
+the region: an EIP does not live in a VPC or subnet, and the allocation
+stays the same when its association changes.
+
+Owner resolution (pass 3, `nettopo/relations.py` `eip_owners`):
+- Resolve instance associations directly. With `InstanceId`, the owner
+  is that EC2 instance (the EIP is on the primary ENI of the instance;
+  the response also carries the ENI, so the ENI is not queried).
+- With only `NetworkInterfaceId`, that ENI is queried in this pair with
+  `DescribeNetworkInterfaces` (`network-interface-id` filter, 100 at a
+  time). The ENI owner is found with the same rule as load balancer IP
+  targets (`lb_targets._eni_owner`), plus NAT gateways (ENI type
+  `nat_gateway`, `nat-...` in the description). Service managed EIPs
+  (`ServiceManaged` = `alb`, `nlb`, `rds`, a public IP that AWS attached
+  to that service) take the same path (measured 2026-10-20 in
+  us-east-1).
+- With no association (no `AssociationId`) there is no owner. The screen
+  does not draw it and does not list it under "!" either (a fact on the
+  AWS side, user decision 2026-10-21, section 17.34).
+
+Exclude raw ENI responses from topology (`NodeDraft.private`): they are
+temporary data used only to decide the owner. A denied ENI query becomes
+a reason on those EIPs (invariant 4, owner "not read").
+Store configuration only. `AssociationId` (a token that changes on every
+association) and `CarrierIp` are not stored. The public IP is a fixed
+fact of the allocation, so it is stored (details panel only, nothing on
+the first screen, section 17.2).
 """
 
 from __future__ import annotations
@@ -30,6 +59,8 @@ _CHUNK = 100
 
 
 def _eni_wanted(item: dict[str, Any]) -> str | None:
+    """Return the ENI ID that must be queried to learn the owner of this
+    EIP. When the EIP is attached to an instance, do not query."""
     eni = item.get("NetworkInterfaceId")
     return str(eni) if eni and not item.get("InstanceId") else None
 
@@ -79,6 +110,8 @@ def enrich(client: Any, items: list[Fetched]) -> list[Fetched]:
 
 def build(item: dict[str, Any], ctx: Ctx) -> NodeDraft:
     tags = tags_of(item)
+    # EC2-Classic EIPs had no allocation ID (they no longer exist). Only in
+    # that case is the public IP used as the ID.
     native = str(item.get("AllocationId") or item.get("PublicIp"))
     nid = node_id("elastic_ip", ctx.account_id, ctx.region, native)
     associated = bool(
