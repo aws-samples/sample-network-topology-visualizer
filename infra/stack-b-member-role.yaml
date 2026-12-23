@@ -378,6 +378,14 @@ Resources:
                   - !Ref "AWS::NoValue"
                   - StringEquals:
                       aws:RequestedRegion: !Ref AllowedRegions
+              # ListFunctions also returns env var values; deny the KMS decrypt behind them
+              - Sid: HideLambdaEnvironment
+                Effect: Deny
+                Action: kms:Decrypt
+                Resource: "*"
+                Condition:
+                  StringLike:
+                    kms:ViaService: "lambda.*"
 
   MemberFlowLogFindPolicy:
     Type: AWS::IAM::RolePolicy

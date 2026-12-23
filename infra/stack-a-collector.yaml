@@ -432,6 +432,14 @@ Resources:
                 Effect: Allow
                 Action: sts:AssumeRole
                 Resource: !Sub "arn:${AWS::Partition}:iam::*:role/${MemberRoleName}"
+              # ListFunctions also returns env var values; deny the KMS decrypt behind them
+              - Sid: HideLambdaEnvironment
+                Effect: Deny
+                Action: kms:Decrypt
+                Resource: "*"
+                Condition:
+                  StringLike:
+                    kms:ViaService: "lambda.*"
         - PolicyName: SourceAndArtifacts
           PolicyDocument:
             Version: "2012-10-17"
