@@ -8,6 +8,7 @@ An action-by-action description of the IAM permissions NetworkTopology creates i
 
 - **In a source account it only reads.** The collector calls only APIs whose names start with `Describe*`, `Get*`, `List*` or `Search*`; anything else is blocked at runtime by the collection engine (`engine/src/nettopo/awsguard.py`). The one exception is the `sts:AssumeRole` used to enter a source account, and the session it returns carries the same restriction.
 - **No wildcards in the actions of Allow statements.** Every action is named. This is narrower than the managed `ReadOnlyAccess` policy. A wildcard action (`s3:*`) appears only in the **Deny** statement that blocks requests not made over TLS.
+- **Lambda environment variable values are not read.** The `lambda:ListFunctions` response also carries each function's environment variable values, so the source-account role and the collector role carry a **Deny** statement for `kms:Decrypt` when `kms:ViaService` is Lambda. The function list is still read as before. CloudTrail then shows `kms:Decrypt` AccessDenied entries via Lambda, which is expected.
 - **Why the resource is `*`.** The `Describe*` family of APIs in EC2 and elsewhere does not support resource-level permissions. Instead an `aws:RequestedRegion` condition allows only the Regions being collected (Stack A `TargetRegions`, Stack B `AllowedRegions`). APIs that exist in one Region only (CloudFront, Route 53, CloudFront-scope WAF and the account name in us-east-1; Global Accelerator and Cloud WAN in us-west-2) sit in separate statements pinned to that Region, so their cards do not disappear when that Region is absent from the collected list.
 - **Writes happen inside the monitoring account, and only to specific keys.** They are all listed in [4. Actions that are not reads, and why](#4-actions-that-are-not-reads-and-why).
 
@@ -93,7 +94,7 @@ The reads used to draw the diagram. Collection runs hourly by default. With moni
 | `sagemaker:DescribeModel` | A model's subnets and security groups | `*`, collected Regions | Follow-up |
 | `ec2:DescribeVpnGateways` | Virtual private gateways (VGWs) and their VPC attachment | `*`, collected Regions | Listing |
 | `ec2:DescribeCustomerGateways` | Customer gateways (public IP, BGP ASN) | `*`, collected Regions | Listing |
-| `lambda:ListFunctions` | Lambda functions attached to a VPC | `*`, collected Regions | Listing |
+| `lambda:ListFunctions` | Lambda functions attached to a VPC. The environment variable values that come with the response are blocked by a Deny statement | `*`, collected Regions | Listing |
 | `ec2:DescribeVpnConnections` | Site-to-Site VPN connections. The pre-shared keys and device configuration in the response are not stored | `*`, collected Regions | Listing |
 | `elasticache:DescribeCacheClusters` | ElastiCache cache clusters, and their state for monitoring | `*`, collected Regions | Listing |
 | `elasticache:DescribeCacheSubnetGroups` | A cache's VPC and subnets; once per Region | `*`, collected Regions | Follow-up |

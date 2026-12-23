@@ -1512,6 +1512,9 @@ def test_kms_keys_open_decrypt_only_through_s3_on_the_given_keys() -> None:
         # statement that decrypts the source zip belongs to BuildRole, not
         # StateRole.
         role = _resource(text, "StateRole" if stack == STACK_A else "MemberRole")
+        # The Deny that hides Lambda environment variables grants nothing.
+        if stack == STACK_B:
+            role = role.replace(_statement(role, "HideLambdaEnvironment"), "")
         assert "kms:Decrypt" not in role, (
             f"{stack.name}: the role body carries kms:Decrypt unconditionally"
         )
@@ -1522,6 +1525,28 @@ def test_kms_keys_open_decrypt_only_through_s3_on_the_given_keys() -> None:
     # it calls a verb outside the guard.
     assert not [a for a in REQUIRED_ACTIONS if a.startswith("kms:")]
     assert "FlowLogKmsKeyArns" in WHY["kms"]
+
+
+def test_roles_that_list_functions_cannot_read_lambda_environments() -> None:
+    """`lambda:ListFunctions` also returns every function's environment variable
+    values, and reading them leaves a successful `kms:Decrypt` in CloudTrail. Both
+    roles that call it (Stack A's BuildRole and Stack B's MemberRole) deny the
+    decrypt when it goes through Lambda. The condition stays that narrow because a
+    blanket Deny would also block the flow log and source zip decryption that goes
+    through S3. StateRole is left out on purpose: it is granted the action too, but
+    `nettopo observe` never calls it.
+
+    If this broke, the diagram would look the same, but the values would again be
+    decrypted under the collector's name.
+    """
+    for stack, role in ((STACK_A, "BuildRole"), (STACK_B, "MemberRole")):
+        text = stack.read_text()
+        statement = _statement(_resource(text, role), "HideLambdaEnvironment")
+        assert "Effect: Deny" in statement, f"{stack.name}: {role} does not deny"
+        assert _ACTION.findall(statement) == ["kms:Decrypt"]
+        assert "StringLike:" in statement
+        assert 'kms:ViaService: "lambda.*"' in statement
+    assert "HideLambdaEnvironment" not in _resource(STACK_A.read_text(), "StateRole")
 
 
 def test_the_flow_reader_structure_calls_are_granted_where_it_runs() -> None:

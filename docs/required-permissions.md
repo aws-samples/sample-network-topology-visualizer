@@ -8,6 +8,7 @@ NetworkTopology 가 각 스택에 만드는 IAM 권한을 액션 하나씩 설�
 
 - **소스 계정에서는 읽기만 합니다.** 수집기가 부르는 API 는 `Describe*` · `Get*` · `List*` · `Search*` 로 시작하는 것뿐이고, 그 밖의 호출은 수집 엔진이 실행 중에 막습니다(`engine/src/nettopo/awsguard.py`). 유일한 예외는 소스 계정으로 들어가는 `sts:AssumeRole` 이며, 들어간 뒤의 세션에도 같은 제한이 걸립니다.
 - **허용 문장의 액션에 와일드카드가 없습니다.** 모든 액션을 이름으로 적습니다. 관리형 `ReadOnlyAccess` 보다 좁습니다. 와일드카드 액션(`s3:*`)은 TLS 가 아닌 요청을 막는 **거부** 문장에만 씁니다.
+- **Lambda 환경 변수 값은 읽지 않습니다.** `lambda:ListFunctions` 응답에는 함수별 환경 변수 값도 들어 있어서, 소스 계정 역할과 수집기 역할에 `kms:ViaService` 가 Lambda 인 `kms:Decrypt` 를 막는 **거부** 문장을 둡니다. 함수 목록은 그대로 읽히고, CloudTrail 에는 Lambda 를 거친 `kms:Decrypt` AccessDenied 기록이 남는데 정상입니다.
 - **리소스가 `*` 인 이유.** EC2 등의 `Describe*` 계열 API 는 리소스 수준 권한을 지원하지 않습니다. 대신 `aws:RequestedRegion` 조건으로 수집 리전만 허용합니다(스택 A `TargetRegions` · 스택 B `AllowedRegions`). 리전이 고정된 API(CloudFront · Route 53 · CloudFront 범위 WAF · 계정 이름 = us-east-1, Global Accelerator · Cloud WAN = us-west-2)는 그 리전 하나로 고정한 별도 문장에 둡니다. 그래서 수집 리전에 그 리전을 넣지 않아도 해당 카드가 빠지지 않습니다.
 - **쓰기는 모니터링 계정 안에서, 정해진 키에만 합니다.** [4. 읽기가 아닌 액션과 그 근거](#4-읽기가-아닌-액션과-그-근거)에 전부 적었습니다.
 
@@ -93,7 +94,7 @@ NetworkTopology 가 각 스택에 만드는 IAM 권한을 액션 하나씩 설�
 | `sagemaker:DescribeModel` | 모델 서브넷 · SG | `*` · 수집 리전 | 후속 |
 | `ec2:DescribeVpnGateways` | 가상 프라이빗 게이트웨이(VGW)와 VPC 부착 | `*` · 수집 리전 | 목록 |
 | `ec2:DescribeCustomerGateways` | 고객 게이트웨이(공인 IP · BGP ASN) | `*` · 수집 리전 | 목록 |
-| `lambda:ListFunctions` | VPC 에 붙은 Lambda 함수 | `*` · 수집 리전 | 목록 |
+| `lambda:ListFunctions` | VPC 에 붙은 Lambda 함수. 응답에 딸려 오는 환경 변수 값은 거부 문장으로 막는다 | `*` · 수집 리전 | 목록 |
 | `ec2:DescribeVpnConnections` | Site-to-Site VPN 연결. 응답에 오는 사전 공유 키 · 장비 설정은 저장하지 않는다 | `*` · 수집 리전 | 목록 |
 | `elasticache:DescribeCacheClusters` | ElastiCache 캐시 클러스터 · 모니터링의 상태 | `*` · 수집 리전 | 목록 |
 | `elasticache:DescribeCacheSubnetGroups` | 캐시의 VPC · 서브넷 — 리전마다 1회 | `*` · 수집 리전 | 후속 |
